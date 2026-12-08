@@ -115,6 +115,7 @@ The contract is [`schemas/v1/enrollment.schema.json`](schemas/v1/enrollment.sche
 | `harness.test` | command → node | Send one agent a short test prompt; the result says whether it answered |
 | `limits.clear` | command → node | An operator lifted a usage limit (credits added, plan reset) |
 | `preferences.set` | command → node | Replace the node's agent preferences (order, role agents and models, fallbacks, stall minutes, notifications) |
+| `catalog.apply` | command → node | Apply one version of the organization's tool catalog and policies (`organization.catalog.v1`, proposed [ADR 0021](docs/adr/0021-organization-catalog-delivery.md)) |
 
 `run.start` must include a complete execution request: repository, prompt/issue, pipeline reference, roles, budget, workspace isolation policy and requested capabilities. It must not include provider credentials. Agent-session sandbox requirements are enforced by the node policy; an organization may require a sandbox for Command-originated runs, but cannot disable a node's requirement.
 
@@ -170,6 +171,10 @@ This checkpoint repairs current state and the replay cursor. It does not recreat
 
 Summaries are operator-safe, at most 2,000 Unicode characters. Do not emit private chain-of-thought, hidden reasoning, prompts, credentials, environment values, raw tool inputs or outputs, or arbitrary provider payloads. Artifact content stays out of band: references require a URI, SHA-256 digest, media type and byte length; each reference is at most 25 MiB and each event carries at most 16 references. Under the proposed `artifact.lifecycle.v1`, Command requests authenticated chunks through `artifact.get`, bound to artifact ID and lowercase SHA-256, with at most 256 KiB decoded per response. The client verifies complete length and digest; the receiver treats content as an attachment. Retrieval never follows arbitrary URLs or filesystem paths. `artifact_removed` is capability-gated and participates in replay/checkpoint tombstones. Implementations must enforce organization, node and persisted-run ownership when dereferencing artifacts. Unknown activity fields and variants are rejected; evolve the shape with a new schema version/capability before sending it.
 
+### Organization catalogs (proposed optional v1 capability)
+
+The proposed `organization.catalog.v1` ([ADR 0021](docs/adr/0021-organization-catalog-delivery.md)) lets Command give an organization's nodes one versioned bundle: an MCP server, skill and instruction catalog, node policy defaults and tool permission defaults ([`schemas/v1/organization-catalog.schema.json`](schemas/v1/organization-catalog.schema.json)). `catalog.apply` carries the bundle as JSON text with its SHA-256 and a per-node `applyRevision`; a node applies only a newer revision, answers a repeat as `unchanged`, and refuses an older one as `catalog_stale`, so a rollback is a newer revision carrying an earlier version. Secrets are `{ "secret": NAME }` references the node resolves locally. The stricter of the node's own rule and the organization's wins, and every override is reported in the result's `conflicts`. A bundle cannot name `catalog.apply` in its node policy, and its skills must be pinned Git sources, never paths on the node. A node offering the capability reports what it has applied in `node.hello.appliedCatalog`. It is not active until its ADR is accepted and implementations negotiate it.
+
 ### `node.resume` replay contract
 
 Replay is gated by `node.event_replay.v1`, negotiated in `node.hello.capabilities`, because it assigns the existing `node.resume` method a Command → node direction. Command invokes it with `commandId` and `lastAcknowledgedSequence`; the cursor is inclusive as an acknowledgement (“durably applied through N”) and exclusive as a replay boundary (the node resends only sequence `> N`). The node resends original notifications to Command on the event channel in strict ascending order and returns only replay metadata in the JSON-RPC result. It never returns its own notifications to itself. A repeated `commandId` must replay the same requested range; using a different cursor requires a new `commandId`. `node.events.ack` carries Command's highest contiguous sequence only after durable application; lower or repeated acknowledgements do not move the cursor backward. Both methods are used only when the replay capability is negotiated.
@@ -185,7 +190,7 @@ Every node decides what Command may do on it, in `/etc/agentux/node-policy.yaml`
 | `run.snapshot`, `node.snapshot`, `artifact.get`, `harness.list`, `harness.test` | `allow` |
 | `node.resume`, `node.events.ack` | `allow` |
 | `run.cancel`, `run.pause`, `run.resume`, `request.resolve`, `bus.post`, `limits.clear` | `allow` |
-| `run.start`, `preferences.set` | `confirm` |
+| `run.start`, `preferences.set`, `catalog.apply` | `confirm` |
 
 A held or refused command answers with a JSON-RPC error (`-32010` held, `-32011` denied) and a `command.denied` event carrying `commandId`, `method` and `reason` (`awaiting_local_confirmation`, `denied_by_policy`). When someone at the node accepts or rejects a held command, a `command.completed` event reports it under the original `commandId`. A command sent again with the same `commandId` returns the first answer. There is no method that runs a shell command or carries credentials; API keys stay in the node's own secret store.
 

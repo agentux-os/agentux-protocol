@@ -126,6 +126,24 @@ pub fn validate(message: &Value) -> Result<(), String> {
                     "node.hello: the node does not support {PROTOCOL_VERSION}"
                 ));
             }
+            if let Some(applied) = params.get("appliedCatalog") {
+                let applied: crate::catalog::Applied = serde_json::from_value(applied.clone())
+                    .map_err(|error| format!("invalid appliedCatalog: {error}"))?;
+                if applied.organization_id != text("organizationId")
+                    || applied.apply_revision == 0
+                    || applied.catalog_version == 0
+                    || applied.sha256.len() != 64
+                    || !applied
+                        .sha256
+                        .bytes()
+                        .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+                {
+                    return Err(
+                        "appliedCatalog must name this organization, positive revisions and a lowercase SHA-256"
+                            .into(),
+                    );
+                }
+            }
         }
         "node.heartbeat" if text("status").is_empty() => {
             return Err("node.heartbeat requires status and capacity".into());
@@ -173,6 +191,40 @@ pub fn validate(message: &Value) -> Result<(), String> {
             if text("checkpointId").is_empty() || text("checkpointId").chars().count() > 128 {
                 return Err("checkpointId must be at most 128 characters".into());
             }
+        }
+        "catalog.apply" => {
+            let positive = |name: &str| {
+                params
+                    .get(name)
+                    .and_then(Value::as_u64)
+                    .is_some_and(|n| n >= 1)
+            };
+            if !positive("applyRevision") || !positive("catalogVersion") {
+                return Err(
+                    "catalog.apply applyRevision and catalogVersion must be positive integers"
+                        .into(),
+                );
+            }
+            let digest = text("sha256");
+            if digest.len() != 64
+                || !digest
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+            {
+                return Err("catalog.apply sha256 must be lowercase hexadecimal".into());
+            }
+            let content = text("content");
+            if content.is_empty() || content.len() > crate::catalog::MAX_CONTENT_BYTES {
+                return Err("catalog.apply content must be 1..=262144 bytes of JSON text".into());
+            }
+            // The digest, the bundle and its organization and version: what
+            // every node checks before it changes anything (ADR 0021).
+            crate::catalog::validate_apply(
+                &Value::Object(params.clone()),
+                text("organizationId"),
+                None,
+            )
+            .map_err(|failure| format!("catalog.apply: {}", failure.message))?;
         }
         "artifact.get" => {
             let offset = params.get("offset").and_then(Value::as_i64);
@@ -226,6 +278,12 @@ pub fn validate_with_capabilities(message: &Value, accepted: &[&str]) -> Result<
             .pointer("/params/activity/type")
             .and_then(Value::as_str)
             == Some("artifact_removed");
+    if method == "catalog.apply" && !accepted.contains(&crate::catalog::CAPABILITY) {
+        return Err(format!(
+            "catalog.apply requires negotiated capability {}",
+            crate::catalog::CAPABILITY
+        ));
+    }
     if method == "artifact.get" || removes_artifact {
         for capability in [
             "artifact.lifecycle.v1",
@@ -414,6 +472,28 @@ mod tests {
             )
             .is_ok()
         );
+    }
+
+    #[test]
+    fn catalog_apply_is_bounded_and_needs_its_capability() {
+        let content = r#"{"schemaVersion":"v1","organizationId":"org-1","catalogVersion":1}"#;
+        let request = |extra: Value| {
+            let mut params = json!({"commandId":"c1","applyRevision":1,"catalogVersion":1,
+                "sha256": crate::catalog::digest(content), "content": content});
+            params
+                .as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            message("catalog.apply", params)
+        };
+        assert!(validate(&request(json!({}))).is_ok());
+        assert!(validate_with_capabilities(&request(json!({})), &[]).is_err());
+        assert!(
+            validate_with_capabilities(&request(json!({})), &["organization.catalog.v1"]).is_ok()
+        );
+        assert!(validate(&request(json!({"applyRevision": 0}))).is_err());
+        assert!(validate(&request(json!({"sha256": "A".repeat(64)}))).is_err());
+        assert!(validate(&request(json!({"content": "x".repeat(262_145)}))).is_err());
     }
 
     fn status_event(node_id: &str, status: &str) -> Value {

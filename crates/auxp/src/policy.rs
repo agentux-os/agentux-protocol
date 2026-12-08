@@ -34,6 +34,8 @@ pub const DEFAULTS: &[(&str, Decision)] = &[
     ("limits.clear", Decision::Allow),
     ("run.start", Decision::Confirm),
     ("preferences.set", Decision::Confirm),
+    // A bundle can add tools that run code on the machine (ADR 0021).
+    ("catalog.apply", Decision::Confirm),
 ];
 
 /// The default decision for `method`.

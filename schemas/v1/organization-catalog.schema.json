@@ -1,0 +1,184 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentuxos.org/protocol/v1/organization-catalog.schema.json",
+  "title": "AUXP v1 organization tool catalogs and policies (organization.catalog.v1, ADR 0021)",
+  "$defs": {
+    "name": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"},
+    "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "harnesses": {"type": "array", "maxItems": 32, "uniqueItems": true, "items": {"$ref": "#/$defs/name"}},
+    "value": {
+      "description": "A plain value, or a reference to a secret the node resolves locally. Never a credential value.",
+      "oneOf": [
+        {"type": "string", "maxLength": 4096},
+        {"type": "object", "required": ["secret"], "properties": {"secret": {"type": "string", "pattern": "^[A-Za-z0-9_.-]{1,128}$"}}, "additionalProperties": false}
+      ]
+    },
+    "values": {
+      "type": "object", "maxProperties": 64,
+      "propertyNames": {"pattern": "^[A-Za-z_][A-Za-z0-9_-]{0,127}$"},
+      "additionalProperties": {"$ref": "#/$defs/value"}
+    },
+    "mcp": {
+      "type": "object", "required": ["name"],
+      "properties": {
+        "name": {"$ref": "#/$defs/name", "not": {"const": "agentux"}},
+        "command": {"type": "string", "minLength": 1, "maxLength": 1024},
+        "args": {"type": "array", "maxItems": 64, "items": {"type": "string", "maxLength": 4096}},
+        "env": {"$ref": "#/$defs/values"},
+        "url": {"type": "string", "maxLength": 2048, "pattern": "^https://"},
+        "headers": {"$ref": "#/$defs/values"},
+        "harnesses": {"$ref": "#/$defs/harnesses"},
+        "locked": {"type": "boolean"}
+      },
+      "oneOf": [
+        {"required": ["command"], "not": {"anyOf": [{"required": ["url"]}, {"required": ["headers"]}]}},
+        {"required": ["url"], "not": {"anyOf": [{"required": ["command"]}, {"required": ["args"]}, {"required": ["env"]}]}}
+      ],
+      "additionalProperties": false
+    },
+    "skill": {
+      "description": "Only a Git repository pinned to a full commit and a tree digest: a bundle never names a path on the node.",
+      "type": "object", "required": ["name", "git", "rev", "digest"],
+      "properties": {
+        "name": {"$ref": "#/$defs/name"},
+        "git": {"type": "string", "maxLength": 2048, "pattern": "^(https|ssh)://"},
+        "rev": {"type": "string", "pattern": "^[a-f0-9]{40}([a-f0-9]{24})?$"},
+        "subdir": {"type": "string", "maxLength": 1024, "pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$)).+$"},
+        "digest": {"type": "string", "pattern": "^sha256:[a-f0-9]{64}$"},
+        "harnesses": {"$ref": "#/$defs/harnesses"},
+        "fallback": {"enum": ["index", "none"]},
+        "locked": {"type": "boolean"}
+      },
+      "additionalProperties": false
+    },
+    "instruction": {
+      "type": "object", "required": ["name", "text"],
+      "properties": {
+        "name": {"$ref": "#/$defs/name"},
+        "text": {"type": "string", "minLength": 1, "maxLength": 16384},
+        "harnesses": {"$ref": "#/$defs/harnesses"},
+        "locked": {"type": "boolean"}
+      },
+      "additionalProperties": false
+    },
+    "decision": {"enum": ["allow", "confirm", "deny"]},
+    "access": {"enum": ["allow", "ask", "deny"]},
+    "rules": {
+      "type": "object",
+      "properties": {
+        "default": {"$ref": "#/$defs/access"},
+        "read": {"$ref": "#/$defs/access"}, "edit": {"$ref": "#/$defs/access"},
+        "delete": {"$ref": "#/$defs/access"}, "move": {"$ref": "#/$defs/access"},
+        "search": {"$ref": "#/$defs/access"}, "execute": {"$ref": "#/$defs/access"},
+        "fetch": {"$ref": "#/$defs/access"}, "think": {"$ref": "#/$defs/access"},
+        "other": {"$ref": "#/$defs/access"}
+      },
+      "additionalProperties": false
+    },
+    "bundle": {
+      "description": "What an organization gives its nodes. An omitted section sets nothing there.",
+      "type": "object",
+      "required": ["schemaVersion", "organizationId", "catalogVersion"],
+      "properties": {
+        "schemaVersion": {"const": "v1"},
+        "organizationId": {"type": "string", "minLength": 1, "maxLength": 128},
+        "catalogVersion": {"type": "integer", "minimum": 1},
+        "tools": {
+          "type": "object",
+          "properties": {
+            "mcp": {"type": "array", "maxItems": 256, "items": {"$ref": "#/$defs/mcp"}},
+            "skills": {"type": "array", "maxItems": 64, "items": {"$ref": "#/$defs/skill"}},
+            "instructions": {"type": "array", "maxItems": 64, "items": {"$ref": "#/$defs/instruction"}}
+          },
+          "additionalProperties": false
+        },
+        "nodePolicy": {
+          "type": "object", "required": ["commands"],
+          "properties": {
+            "commands": {
+              "type": "object",
+              "propertyNames": {"not": {"const": "catalog.apply"}},
+              "additionalProperties": {"$ref": "#/$defs/decision"}
+            }
+          },
+          "additionalProperties": false
+        },
+        "permissions": {
+          "allOf": [{"$ref": "#/$defs/rules"}],
+          "properties": {
+            "default": true, "read": true, "edit": true, "delete": true, "move": true,
+            "search": true, "execute": true, "fetch": true, "think": true, "other": true,
+            "roles": {
+              "type": "object", "maxProperties": 64,
+              "propertyNames": {"$ref": "#/$defs/name"},
+              "additionalProperties": {"$ref": "#/$defs/rules"}
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "applyParams": {
+      "type": "object",
+      "required": ["protocolVersion", "organizationId", "nodeId", "messageId", "occurredAt", "commandId", "applyRevision", "catalogVersion", "sha256", "content"],
+      "properties": {
+        "protocolVersion": {"const": "v1"}, "organizationId": {"type": "string", "minLength": 1},
+        "nodeId": {"type": "string", "minLength": 1, "maxLength": 128}, "messageId": {"type": "string", "minLength": 1},
+        "occurredAt": {"type": "string", "format": "date-time"}, "commandId": {"type": "string", "minLength": 1},
+        "commandInstanceId": {"type": "string", "minLength": 1},
+        "applyRevision": {"type": "integer", "minimum": 1},
+        "catalogVersion": {"type": "integer", "minimum": 1},
+        "sha256": {"$ref": "#/$defs/sha256"},
+        "content": {"type": "string", "minLength": 2, "maxLength": 262144, "description": "The bundle as JSON text; sha256 is over its exact UTF-8 bytes, which are at most 262144."}
+      },
+      "additionalProperties": false
+    },
+    "conflict": {
+      "type": "object", "required": ["section", "key", "organization", "local", "effective"],
+      "properties": {
+        "section": {"enum": ["nodePolicy", "permissions"]},
+        "key": {"type": "string", "minLength": 1, "maxLength": 256, "description": "The command method, or the permission category as `category` or `role/category`."},
+        "organization": {"type": "string"}, "local": {"type": "string"}, "effective": {"type": "string"}
+      },
+      "additionalProperties": false
+    },
+    "applyResult": {
+      "type": "object", "required": ["organizationId", "applyRevision", "catalogVersion", "sha256", "status", "conflicts"],
+      "properties": {
+        "organizationId": {"type": "string", "minLength": 1},
+        "applyRevision": {"type": "integer", "minimum": 1},
+        "catalogVersion": {"type": "integer", "minimum": 1},
+        "sha256": {"$ref": "#/$defs/sha256"},
+        "status": {"enum": ["applied", "unchanged"]},
+        "conflicts": {"type": "array", "maxItems": 1024, "items": {"$ref": "#/$defs/conflict"}}
+      },
+      "additionalProperties": false
+    },
+    "failure": {
+      "description": "error.data of a refused catalog.apply. The previous bundle stays in force.",
+      "type": "object", "required": ["code", "applyRevision", "retryable"],
+      "properties": {
+        "code": {"enum": ["catalog_invalid", "catalog_digest_mismatch", "catalog_stale", "catalog_unavailable"]},
+        "applyRevision": {"type": "integer", "minimum": 1},
+        "retryable": {"type": "boolean"}
+      },
+      "allOf": [
+        {"if": {"properties": {"code": {"const": "catalog_unavailable"}}}, "then": {"properties": {"retryable": {"const": true}}}},
+        {"if": {"properties": {"code": {"enum": ["catalog_invalid", "catalog_digest_mismatch", "catalog_stale"]}}}, "then": {"properties": {"retryable": {"const": false}}}}
+      ],
+      "additionalProperties": false
+    },
+    "appliedCatalog": {
+      "description": "What a node offering organization.catalog.v1 has applied, in node.hello.",
+      "type": "object", "required": ["organizationId", "applyRevision", "catalogVersion", "sha256"],
+      "properties": {
+        "organizationId": {"type": "string", "minLength": 1},
+        "applyRevision": {"type": "integer", "minimum": 1},
+        "catalogVersion": {"type": "integer", "minimum": 1},
+        "sha256": {"$ref": "#/$defs/sha256"}
+      },
+      "additionalProperties": false
+    }
+  }
+}

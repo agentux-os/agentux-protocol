@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,6 +12,7 @@ const approvalSchema = JSON.parse(await readFile(resolve(root, "schemas/v1/appro
 const approvalFixtures = JSON.parse(await readFile(resolve(root, "fixtures/v1/approval-responses.json"), "utf8"));
 const activitySchema = JSON.parse(await readFile(resolve(root, "schemas/v1/execution-activity.schema.json"), "utf8"));
 const artifactSchema = JSON.parse(await readFile(resolve(root, "schemas/v1/artifact-lifecycle.schema.json"), "utf8"));
+const catalogSchema = JSON.parse(await readFile(resolve(root, "schemas/v1/organization-catalog.schema.json"), "utf8"));
 const replayFixtures = JSON.parse(await readFile(resolve(root, "fixtures/v1/replay.json"), "utf8"));
 const snapshotSchema = JSON.parse(await readFile(resolve(root, "schemas/v1/node-snapshot.schema.json"), "utf8"));
 const snapshotFixtures = JSON.parse(await readFile(resolve(root, "fixtures/v1/node-snapshot.json"), "utf8"));
@@ -49,6 +51,26 @@ const accepted = (message) => {
   if (message.method === "node.resume" && (!Number.isInteger(message.params.lastAcknowledgedSequence) || message.params.lastAcknowledgedSequence < 0 || !message.params.commandId)) return false;
   if (message.method === "node.events.ack" && (!Number.isInteger(message.params.throughSequence) || message.params.throughSequence < 0 || !message.params.commandId || ![undefined, "events", "snapshot_checkpoint"].includes(message.params.acknowledgementType) || (message.params.acknowledgementType === "snapshot_checkpoint" && (typeof message.params.checkpointId !== "string" || message.params.checkpointId.length < 1 || message.params.checkpointId.length > 128)) || (message.params.checkpointId !== undefined && message.params.acknowledgementType !== "snapshot_checkpoint"))) return false;
   if (message.method === "node.snapshot" && (!message.params.commandId || !message.params.checkpointId || !Number.isInteger(message.params.requestedAfterSequence) || message.params.requestedAfterSequence < 0 || !Number.isInteger(message.params.pageSize) || message.params.pageSize < 1 || message.params.pageSize > 100 || (message.params.pageToken !== undefined && (typeof message.params.pageToken !== "string" || message.params.pageToken.length > 2048)))) return false;
+  if (message.method === "node.hello" && message.params.appliedCatalog !== undefined) {
+    const applied = message.params.appliedCatalog;
+    if (!applied || applied.organizationId !== message.params.organizationId || !Number.isInteger(applied.applyRevision) || applied.applyRevision < 1 || !Number.isInteger(applied.catalogVersion) || applied.catalogVersion < 1 || !/^[a-f0-9]{64}$/.test(applied.sha256 ?? "")) return false;
+  }
+  if (message.method === "catalog.apply") {
+    const p = message.params;
+    if (!p.commandId || !Number.isInteger(p.applyRevision) || p.applyRevision < 1 || !Number.isInteger(p.catalogVersion) || p.catalogVersion < 1 || !/^[a-f0-9]{64}$/.test(p.sha256 ?? "") || typeof p.content !== "string" || Buffer.byteLength(p.content, "utf8") > 262144) return false;
+    if (createHash("sha256").update(p.content, "utf8").digest("hex") !== p.sha256) return false;
+    let bundle;
+    try { bundle = JSON.parse(p.content); } catch { return false; }
+    if (bundle.schemaVersion !== "v1" || bundle.organizationId !== p.organizationId || bundle.catalogVersion !== p.catalogVersion) return false;
+    if (Object.keys(bundle).some((key) => !["schemaVersion", "organizationId", "catalogVersion", "tools", "nodePolicy", "permissions"].includes(key))) return false;
+    if (bundle.nodePolicy && (!bundle.nodePolicy.commands || "catalog.apply" in bundle.nodePolicy.commands || Object.values(bundle.nodePolicy.commands).some((d) => !["allow", "confirm", "deny"].includes(d)))) return false;
+    for (const skill of bundle.tools?.skills ?? []) {
+      if (Object.keys(skill).some((key) => !["name", "git", "rev", "subdir", "digest", "harnesses", "fallback", "locked"].includes(key)) || !/^(https|ssh):\/\//.test(skill.git ?? "") || !/^[a-f0-9]{40}([a-f0-9]{24})?$/.test(skill.rev ?? "") || !/^sha256:[a-f0-9]{64}$/.test(skill.digest ?? "")) return false;
+    }
+    for (const mcp of bundle.tools?.mcp ?? []) {
+      if (mcp.name === "agentux" || (mcp.command === undefined) === (mcp.url === undefined)) return false;
+    }
+  }
   if (message.method === "artifact.get" && (!message.params.commandId || !message.params.artifactId || [...message.params.artifactId].length > 128 || !/^[a-f0-9]{64}$/.test(message.params.sha256 ?? "") || !Number.isInteger(message.params.offset) || message.params.offset < 0 || message.params.offset > 26214400 || !Number.isInteger(message.params.maxBytes) || message.params.maxBytes < 1 || message.params.maxBytes > 262144)) return false;
   if (message.method === "node.heartbeat" && ("eventId" in message.params || "sequence" in message.params || !["ready", "draining", "error"].includes(message.params.status) || !message.params.capacity || typeof message.params.capacity !== "object" || Array.isArray(message.params.capacity))) return false;
   if (message.method === "node.status_changed") {
@@ -121,6 +143,13 @@ if (!schema.oneOf.some((branch) => branch.allOf?.[1]?.properties?.method?.const 
     artifactSchema.$defs?.getParams?.properties?.maxBytes?.maximum !== 262144 ||
     artifactSchema.$defs?.chunkResult?.properties?.byteLength?.maximum !== 26214400) {
   throw new Error("artifact lifecycle schema must pin request and content bounds");
+}
+
+if (!schema.oneOf.some((branch) => branch.allOf?.[1]?.properties?.method?.const === "catalog.apply") ||
+    catalogSchema.$defs?.applyParams?.properties?.content?.maxLength !== 262144 ||
+    catalogSchema.$defs?.bundle?.properties?.nodePolicy?.properties?.commands?.propertyNames?.not?.const !== "catalog.apply" ||
+    !catalogSchema.$defs?.skill?.required?.includes("digest") || "path" in (catalogSchema.$defs?.skill?.properties ?? {})) {
+  throw new Error("organization catalog schema must pin its bounds, forbid self-policy and skill paths");
 }
 
 for (const message of fixtures.valid) {

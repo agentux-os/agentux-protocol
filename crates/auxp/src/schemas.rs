@@ -22,6 +22,9 @@ pub const APPROVAL_RESOLUTION: &str =
 /// Authenticated, digest-bound artifact retrieval (`artifact.lifecycle.v1`).
 pub const ARTIFACT_LIFECYCLE: &str =
     include_str!("../../../schemas/v1/artifact-lifecycle.schema.json");
+/// Organization tool catalogs and policies (`organization.catalog.v1`).
+pub const ORGANIZATION_CATALOG: &str =
+    include_str!("../../../schemas/v1/organization-catalog.schema.json");
 
 #[cfg(test)]
 mod tests {
@@ -38,6 +41,7 @@ mod tests {
             OFFICE_PROJECTION,
             APPROVAL_RESOLUTION,
             ARTIFACT_LIFECYCLE,
+            ORGANIZATION_CATALOG,
         ] {
             let value: serde_json::Value = serde_json::from_str(schema).unwrap();
             assert!(

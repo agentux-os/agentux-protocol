@@ -30,6 +30,7 @@ pub const COMMANDS: &[&str] = &[
     "node.events.ack",
     "node.snapshot",
     "artifact.get",
+    "catalog.apply",
 ];
 
 /// Node → Command events: notifications with an `eventId` and a per-node
@@ -107,6 +108,13 @@ pub fn required_params(method: &str) -> Option<&'static [&'static str]> {
             "pageSize",
         ],
         "artifact.get" => &["commandId", "artifactId", "sha256", "offset", "maxBytes"],
+        "catalog.apply" => &[
+            "commandId",
+            "applyRevision",
+            "catalogVersion",
+            "sha256",
+            "content",
+        ],
         "run.start" => &[
             "commandId",
             "missionId",
@@ -150,5 +158,6 @@ mod tests {
         assert_eq!(kind("node.events.ack"), Some(Kind::Command));
         assert_eq!(kind("node.snapshot"), Some(Kind::Command));
         assert_eq!(kind("artifact.get"), Some(Kind::Command));
+        assert_eq!(kind("catalog.apply"), Some(Kind::Command));
     }
 }
