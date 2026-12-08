@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentuxos.org/protocol/v1/finding.schema.json",
+  "title": "AUXP v1 structured audit and security finding artifact",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "findingId",
+    "title",
+    "severity",
+    "category",
+    "verificationStatus"
+  ],
+  "properties": {
+    "schemaVersion": { "const": "v1" },
+    "findingId": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "title": { "type": "string", "minLength": 1, "maxLength": 256 },
+    "severity": { "enum": ["critical", "high", "medium", "low", "info"] },
+    "category": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "verificationStatus": { "enum": ["verified", "needs_review"] },
+    "sector": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "target": { "type": "string", "minLength": 1, "maxLength": 512 },
+    "taskId": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "agentId": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "roleId": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "discoveredAt": { "type": "string", "format": "date-time" },
+    "evidenceRef": { "type": "string", "maxLength": 2048 },
+    "remediationSummary": { "type": "string", "maxLength": 2000 },
+    "pqc": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "currentAlgorithm": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "recommendedAlgorithm": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "nistStandard": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "hndlRisk": { "enum": ["p0", "p1", "p2"] }
+      }
+    }
+  }
+}
