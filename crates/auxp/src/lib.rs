@@ -17,6 +17,7 @@
 
 pub mod activity;
 pub mod artifact;
+pub mod catalog;
 pub mod codes;
 pub mod enrollment;
 pub mod methods;
