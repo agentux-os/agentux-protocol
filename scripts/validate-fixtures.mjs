@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, createPublicKey, verify as verifySignature } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -315,6 +315,35 @@ if (!approvalFixtures.invalid.some((item) => item.expectedError === "missing org
 }
 if (approvalFixtures.requests.some((request) => !request.organizationId || !request.idempotencyKey)) {
   throw new Error("Approval request fixtures must include organization and idempotency identity");
+}
+
+// ADR 0022: an implementation independent of the Rust crate must agree on
+// the canonical bytes, the signature and the trust anchor.
+const signedFixtures = JSON.parse(await readFile(resolve(root, "fixtures/v1/signed-commands.json"), "utf8"));
+const jcs = (value) => value === null || typeof value !== "object" ? JSON.stringify(value)
+  : Array.isArray(value) ? `[${value.map(jcs).join(",")}]`
+  : `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${jcs(value[key])}`).join(",")}}`;
+const signatureVerifies = (message, keys) => {
+  const { signature, ...params } = message.params;
+  if (!signature) return false;
+  const key = keys.find((k) => k.keyId === signature.keyId && k.alg === signature.alg);
+  if (!key) return false;
+  const publicKey = createPublicKey({ key: { kty: "OKP", crv: "Ed25519", x: key.publicKey }, format: "jwk" });
+  return verifySignature(null, Buffer.from(jcs({ method: message.method, params })), publicKey, Buffer.from(signature.value, "base64url"));
+};
+{
+  const vector = signedFixtures.vector;
+  const { signature: _, ...params } = vector.signed.params;
+  if (jcs({ method: vector.signed.method, params }) !== vector.signingBytes) throw new Error("signed command: canonical bytes differ");
+  if (!signatureVerifies(vector.signed, vector.commandKeys)) throw new Error("signed command: the signature does not verify");
+  const anchor = createHash("sha256").update(jcs({ caCertificates: [], commandKeys: vector.commandKeys.map(({ keyId, alg, publicKey }) => ({ keyId, alg, publicKey })) })).digest("hex");
+  if (anchor !== vector.trustAnchor) throw new Error("signed command: the trust anchor differs");
+  for (const refused of signedFixtures.refused.filter((r) => r.expectedError === "bad_signature" || r.expectedError === "missing")) {
+    if (signatureVerifies(refused.message, vector.commandKeys)) throw new Error(`signed command accepted: ${refused.expectedError}`);
+  }
+  for (const message of signedFixtures.nodeKeys.valid) {
+    if (!accepted(message)) throw new Error("valid node.keys fixture was rejected");
+  }
 }
 
 console.log(`validated ${fixtures.valid.length} valid and ${fixtures.invalid.length} invalid AUXP fixtures; ${replayFixtures.valid.length} valid and ${replayFixtures.invalid.length} invalid replay fixtures`);

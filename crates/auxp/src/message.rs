@@ -67,6 +67,29 @@ pub fn validate(message: &Value) -> Result<(), String> {
             return Err(format!("{method} requires {name}"));
         }
     }
+    // A signed command's two fields (ADR 0022). Whether a command must be
+    // signed depends on what was negotiated: see
+    // `validate_with_capabilities`.
+    if let Some(signature) = params.get("signature") {
+        if kind != Kind::Command {
+            return Err("only commands to a node are signed".into());
+        }
+        let signature: crate::signature::Signature = serde_json::from_value(signature.clone())
+            .map_err(|e| format!("invalid signature: {e}"))?;
+        if signature.alg.is_empty() || signature.key_id.is_empty() || signature.value.is_empty() {
+            return Err("signature needs alg, keyId and value".into());
+        }
+    }
+    if let Some(expires_at) = params.get("expiresAt") {
+        if kind != Kind::Command {
+            return Err("only commands to a node expire".into());
+        }
+        expires_at
+            .as_str()
+            .unwrap_or_default()
+            .parse::<jiff::Timestamp>()
+            .map_err(|e| format!("expiresAt must be RFC3339: {e}"))?;
+    }
     if method == "execution.activity" {
         let activity: crate::activity::Activity =
             serde_json::from_value(params["activity"].clone())
@@ -192,6 +215,15 @@ pub fn validate(message: &Value) -> Result<(), String> {
                 return Err("checkpointId must be at most 128 characters".into());
             }
         }
+        "node.keys" => {
+            let trust = crate::signature::TrustMaterial {
+                ca_certificates: serde_json::from_value(params["caCertificates"].clone())
+                    .map_err(|e| format!("node.keys caCertificates: {e}"))?,
+                command_keys: serde_json::from_value(params["commandKeys"].clone())
+                    .map_err(|e| format!("node.keys commandKeys: {e}"))?,
+            };
+            trust.check().map_err(|e| format!("node.keys: {e}"))?;
+        }
         "catalog.apply" => {
             let positive = |name: &str| {
                 params
@@ -278,6 +310,22 @@ pub fn validate_with_capabilities(message: &Value, accepted: &[&str]) -> Result<
             .pointer("/params/activity/type")
             .and_then(Value::as_str)
             == Some("artifact_removed");
+    let signed = accepted.contains(&crate::signature::CAPABILITY);
+    if method == "node.keys" && !signed {
+        return Err(format!(
+            "node.keys requires negotiated capability {}",
+            crate::signature::CAPABILITY
+        ));
+    }
+    if signed && methods::is_command(method) {
+        let params = &message["params"];
+        if params.get("signature").is_none() || params.get("expiresAt").is_none() {
+            return Err(format!(
+                "with {} negotiated, {method} must carry signature and expiresAt",
+                crate::signature::CAPABILITY
+            ));
+        }
+    }
     if method == "catalog.apply" && !accepted.contains(&crate::catalog::CAPABILITY) {
         return Err(format!(
             "catalog.apply requires negotiated capability {}",

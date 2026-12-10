@@ -6,11 +6,22 @@
 //! a node can check it reached that server before sending the token. A node
 //! credential (`auxn1_<secret>`) is bound to one node, organization and
 //! server.
+//!
+//! The second version of the token (`auxe2_<instanceId>_<anchor>_<secret>`,
+//! ADR 0022) also carries the trust anchor of the server's node CA and
+//! command-signing keys; the node checks the material the enrollment
+//! returns against it ([`Enrolled::check_trust`]).
 
 use serde::{Deserialize, Serialize};
 
+use crate::signature::TrustMaterial;
+
 /// Enrollment tokens start with this.
 pub const TOKEN_PREFIX: &str = "auxe1_";
+/// Enrollment tokens that carry a trust anchor start with this.
+pub const TOKEN_V2_PREFIX: &str = "auxe2_";
+/// The hex digits of a trust anchor (a SHA-256).
+pub const ANCHOR_HEX_LEN: usize = 64;
 /// Node credentials start with this.
 pub const CREDENTIAL_PREFIX: &str = "auxn1_";
 /// The hex digits of a token's or a credential's secret.
@@ -22,12 +33,36 @@ pub fn valid_instance_id(id: &str) -> bool {
         .is_some_and(|hex| hex.len() == 16 && is_lower_hex(hex))
 }
 
-/// The instance id an enrollment token names; `None` when it is not one.
+/// The instance id an enrollment token names, of either version; `None`
+/// when it is not one.
 pub fn token_instance(token: &str) -> Option<&str> {
-    let rest = token.trim().strip_prefix(TOKEN_PREFIX)?;
-    let (instance, secret) = rest.split_once('_')?;
-    (valid_instance_id(instance) && secret.len() == SECRET_HEX_LEN && is_lower_hex(secret))
-        .then_some(instance)
+    parse_token(token).map(|(instance, _)| instance)
+}
+
+/// The trust anchor an `auxe2_` token carries; `None` for an `auxe1_` token
+/// or something that is not a token.
+pub fn token_trust_anchor(token: &str) -> Option<&str> {
+    parse_token(token).and_then(|(_, anchor)| anchor)
+}
+
+fn parse_token(token: &str) -> Option<(&str, Option<&str>)> {
+    let token = token.trim();
+    let secret_ok = |s: &str| s.len() == SECRET_HEX_LEN && is_lower_hex(s);
+    if let Some(rest) = token.strip_prefix(TOKEN_PREFIX) {
+        let (instance, secret) = rest.split_once('_')?;
+        return (valid_instance_id(instance) && secret_ok(secret)).then_some((instance, None));
+    }
+    let rest = token.strip_prefix(TOKEN_V2_PREFIX)?;
+    let (instance, rest) = rest.split_once('_')?;
+    let (anchor, secret) = rest.split_once('_')?;
+    (valid_instance_id(instance) && valid_anchor(anchor) && secret_ok(secret))
+        .then_some((instance, Some(anchor)))
+}
+
+/// Whether `anchor` has the shape of a trust anchor: 64 lowercase hex
+/// digits.
+pub fn valid_anchor(anchor: &str) -> bool {
+    anchor.len() == ANCHOR_HEX_LEN && is_lower_hex(anchor)
 }
 
 /// Whether `token` looks like a node credential (it is checked by Command).
@@ -39,6 +74,11 @@ pub fn is_credential(token: &str) -> bool {
 /// source).
 pub fn token(instance: &str, secret_hex: &str) -> String {
     format!("{TOKEN_PREFIX}{instance}_{secret_hex}")
+}
+
+/// An `auxe2_` enrollment token for `instance`, carrying `anchor`.
+pub fn token_v2(instance: &str, anchor: &str, secret_hex: &str) -> String {
+    format!("{TOKEN_V2_PREFIX}{instance}_{anchor}_{secret_hex}")
 }
 
 /// A node credential with `secret_hex`.
@@ -139,6 +179,10 @@ pub struct Enrolled {
     pub node_secret: String,
     /// False while an operator still has to approve the node.
     pub approved: bool,
+    /// The node CA certificates and command-signing keys (ADR 0022), when
+    /// the server has them.
+    #[serde(flatten, default, skip_serializing_if = "TrustMaterial::is_empty")]
+    pub trust: TrustMaterial,
 }
 
 impl Enrolled {
@@ -154,6 +198,31 @@ impl Enrolled {
         }
         if !valid_credential(&self.node_secret) {
             return Err("nodeSecret is not a node credential".into());
+        }
+        if !self.trust.is_empty() {
+            self.trust.check()?;
+        }
+        Ok(())
+    }
+
+    /// Checks the trust material against the anchor of the token that was
+    /// redeemed: an `auxe2_` token requires material whose anchor is the
+    /// token's, so a proxy can not hand the node keys of its own. An
+    /// `auxe1_` token carries no anchor: material it returns is trusted on
+    /// first use.
+    pub fn check_trust(&self, token: &str) -> Result<(), String> {
+        let Some(expected) = token_trust_anchor(token) else {
+            return Ok(());
+        };
+        if self.trust.is_empty() {
+            return Err(
+                "the token carries a trust anchor, but the enrollment returned no keys".into(),
+            );
+        }
+        if self.trust.anchor()? != expected {
+            return Err(
+                "the keys the enrollment returned do not match the token's trust anchor".into(),
+            );
         }
         Ok(())
     }
@@ -198,6 +267,65 @@ mod tests {
             None
         );
         assert_eq!(token_instance(&credential(&"a".repeat(64))), None);
+        assert_eq!(token_trust_anchor(&t), None);
+    }
+
+    #[test]
+    fn version_2_tokens_carry_a_trust_anchor() {
+        let anchor = "c".repeat(64);
+        let t = token_v2(INSTANCE, &anchor, &"a".repeat(64));
+        assert_eq!(t.len(), 156);
+        assert_eq!(token_instance(&t), Some(INSTANCE));
+        assert_eq!(token_trust_anchor(&t), Some(anchor.as_str()));
+        assert_eq!(
+            token_instance(&token_v2(INSTANCE, "short", &"a".repeat(64))),
+            None
+        );
+        assert_eq!(
+            token_instance(&format!("{TOKEN_V2_PREFIX}{INSTANCE}_{}", "a".repeat(64))),
+            None
+        );
+    }
+
+    #[test]
+    fn the_node_checks_the_returned_keys_against_its_token() {
+        let signer = crate::signature::Ed25519Signer::from_seed("k1", &[3; 32]).unwrap();
+        let trust = TrustMaterial {
+            ca_certificates: vec![],
+            command_keys: vec![signer.public_key()],
+        };
+        let anchor = trust.anchor().unwrap();
+        let enrolled = Enrolled {
+            instance_id: INSTANCE.into(),
+            organization_id: "acme".into(),
+            node_id: "node-01".into(),
+            node_secret: credential(&"b".repeat(64)),
+            approved: true,
+            trust: trust.clone(),
+        };
+        enrolled.check().unwrap();
+        let v2 = token_v2(INSTANCE, &anchor, &"a".repeat(64));
+        enrolled.check_trust(&v2).unwrap();
+        let forged = token_v2(INSTANCE, &"d".repeat(64), &"a".repeat(64));
+        assert!(enrolled.check_trust(&forged).is_err());
+        let bare = Enrolled {
+            trust: TrustMaterial::default(),
+            ..enrolled.clone()
+        };
+        assert!(bare.check_trust(&v2).is_err());
+        // An auxe1_ token: no anchor to check against.
+        bare.check_trust(&token(INSTANCE, &"a".repeat(64))).unwrap();
+        // The material travels flattened in `enrolled`.
+        let json = serde_json::to_value(&enrolled).unwrap();
+        assert!(json["commandKeys"].is_array());
+        assert!(
+            serde_json::to_value(&bare)
+                .unwrap()
+                .get("commandKeys")
+                .is_none()
+        );
+        let back: Enrolled = serde_json::from_value(json).unwrap();
+        assert_eq!(back, enrolled);
     }
 
     #[test]

@@ -1,0 +1,270 @@
+{
+  "description": "ADR 0022 signed commands. vector: a command signed with the Ed25519 key of seedHex, the RFC 8785 bytes its signature covers, and the trust anchor of its key; verified at verifyAt for organization org-1, node node-01, instance cmd-0123456789abcdef. refused: changes that must make verification fail. nodeKeys: node.keys messages.",
+  "vector": {
+    "seedHex": "0707070707070707070707070707070707070707070707070707070707070707",
+    "commandKeys": [
+      {
+        "alg": "Ed25519",
+        "keyId": "command-2026-12",
+        "publicKey": "6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw"
+      }
+    ],
+    "trustAnchor": "75912cbcc95536d0be6e217b741c6203e8eff3fc62746e906be4a51bd3a111b1",
+    "signingBytes": "{\"method\":\"run.cancel\",\"params\":{\"commandId\":\"cmd-1\",\"commandInstanceId\":\"cmd-0123456789abcdef\",\"expiresAt\":\"2026-12-10T12:05:00Z\",\"messageId\":\"msg-1\",\"nodeId\":\"node-01\",\"occurredAt\":\"2026-12-10T12:00:00Z\",\"organizationId\":\"org-1\",\"protocolVersion\":\"v1\",\"reason\":\"élan \\\"quoted\\\"\\n\",\"runId\":\"run-1\"}}",
+    "signed": {
+      "id": "cmd-1",
+      "jsonrpc": "2.0",
+      "method": "run.cancel",
+      "params": {
+        "commandId": "cmd-1",
+        "commandInstanceId": "cmd-0123456789abcdef",
+        "expiresAt": "2026-12-10T12:05:00Z",
+        "messageId": "msg-1",
+        "nodeId": "node-01",
+        "occurredAt": "2026-12-10T12:00:00Z",
+        "organizationId": "org-1",
+        "protocolVersion": "v1",
+        "reason": "élan \"quoted\"\n",
+        "runId": "run-1",
+        "signature": {
+          "alg": "Ed25519",
+          "keyId": "command-2026-12",
+          "value": "k4PqtwZ5qsNUXwRkLptbR98lT9wLbkBZ2sMyzISiSFHWUB6ttosRBKX__QHbnDoKuvekfkhl0XBsz6JhLJSeAw"
+        }
+      }
+    },
+    "verifyAt": "2026-12-10T12:01:00Z"
+  },
+  "refused": [
+    {
+      "expectedError": "bad_signature",
+      "message": {
+        "id": "cmd-1",
+        "jsonrpc": "2.0",
+        "method": "run.cancel",
+        "params": {
+          "commandId": "cmd-1",
+          "commandInstanceId": "cmd-0123456789abcdef",
+          "expiresAt": "2026-12-10T12:05:00Z",
+          "messageId": "msg-1",
+          "nodeId": "node-01",
+          "occurredAt": "2026-12-10T12:00:00Z",
+          "organizationId": "org-1",
+          "protocolVersion": "v1",
+          "reason": "élan \"quoted\"\n",
+          "runId": "run-2",
+          "signature": {
+            "alg": "Ed25519",
+            "keyId": "command-2026-12",
+            "value": "k4PqtwZ5qsNUXwRkLptbR98lT9wLbkBZ2sMyzISiSFHWUB6ttosRBKX__QHbnDoKuvekfkhl0XBsz6JhLJSeAw"
+          }
+        }
+      }
+    },
+    {
+      "expectedError": "bad_signature",
+      "message": {
+        "id": "cmd-1",
+        "jsonrpc": "2.0",
+        "method": "run.pause",
+        "params": {
+          "commandId": "cmd-1",
+          "commandInstanceId": "cmd-0123456789abcdef",
+          "expiresAt": "2026-12-10T12:05:00Z",
+          "messageId": "msg-1",
+          "nodeId": "node-01",
+          "occurredAt": "2026-12-10T12:00:00Z",
+          "organizationId": "org-1",
+          "protocolVersion": "v1",
+          "reason": "élan \"quoted\"\n",
+          "runId": "run-1",
+          "signature": {
+            "alg": "Ed25519",
+            "keyId": "command-2026-12",
+            "value": "k4PqtwZ5qsNUXwRkLptbR98lT9wLbkBZ2sMyzISiSFHWUB6ttosRBKX__QHbnDoKuvekfkhl0XBsz6JhLJSeAw"
+          }
+        }
+      }
+    },
+    {
+      "expectedError": "bad_signature",
+      "message": {
+        "id": "cmd-1",
+        "jsonrpc": "2.0",
+        "method": "run.cancel",
+        "params": {
+          "commandId": "cmd-1",
+          "commandInstanceId": "cmd-0123456789abcdef",
+          "expiresAt": "2026-12-10T12:04:00Z",
+          "messageId": "msg-1",
+          "nodeId": "node-01",
+          "occurredAt": "2026-12-10T12:00:00Z",
+          "organizationId": "org-1",
+          "protocolVersion": "v1",
+          "reason": "élan \"quoted\"\n",
+          "runId": "run-1",
+          "signature": {
+            "alg": "Ed25519",
+            "keyId": "command-2026-12",
+            "value": "k4PqtwZ5qsNUXwRkLptbR98lT9wLbkBZ2sMyzISiSFHWUB6ttosRBKX__QHbnDoKuvekfkhl0XBsz6JhLJSeAw"
+          }
+        }
+      }
+    },
+    {
+      "expectedError": "missing",
+      "message": {
+        "id": "cmd-1",
+        "jsonrpc": "2.0",
+        "method": "run.cancel",
+        "params": {
+          "commandId": "cmd-1",
+          "commandInstanceId": "cmd-0123456789abcdef",
+          "expiresAt": "2026-12-10T12:05:00Z",
+          "messageId": "msg-1",
+          "nodeId": "node-01",
+          "occurredAt": "2026-12-10T12:00:00Z",
+          "organizationId": "org-1",
+          "protocolVersion": "v1",
+          "reason": "élan \"quoted\"\n",
+          "runId": "run-1"
+        }
+      }
+    },
+    {
+      "expectedError": "wrong_target",
+      "message": {
+        "id": "cmd-1",
+        "jsonrpc": "2.0",
+        "method": "run.cancel",
+        "params": {
+          "commandId": "cmd-1",
+          "commandInstanceId": "cmd-0123456789abcdef",
+          "expiresAt": "2026-12-10T12:05:00Z",
+          "messageId": "msg-1",
+          "nodeId": "node-02",
+          "occurredAt": "2026-12-10T12:00:00Z",
+          "organizationId": "org-1",
+          "protocolVersion": "v1",
+          "reason": "élan \"quoted\"\n",
+          "runId": "run-1",
+          "signature": {
+            "alg": "Ed25519",
+            "keyId": "command-2026-12",
+            "value": "k4PqtwZ5qsNUXwRkLptbR98lT9wLbkBZ2sMyzISiSFHWUB6ttosRBKX__QHbnDoKuvekfkhl0XBsz6JhLJSeAw"
+          }
+        }
+      }
+    },
+    {
+      "expectedError": "expired",
+      "now": "2026-12-10T12:06:01Z",
+      "message": {
+        "id": "cmd-1",
+        "jsonrpc": "2.0",
+        "method": "run.cancel",
+        "params": {
+          "commandId": "cmd-1",
+          "commandInstanceId": "cmd-0123456789abcdef",
+          "expiresAt": "2026-12-10T12:05:00Z",
+          "messageId": "msg-1",
+          "nodeId": "node-01",
+          "occurredAt": "2026-12-10T12:00:00Z",
+          "organizationId": "org-1",
+          "protocolVersion": "v1",
+          "reason": "élan \"quoted\"\n",
+          "runId": "run-1",
+          "signature": {
+            "alg": "Ed25519",
+            "keyId": "command-2026-12",
+            "value": "k4PqtwZ5qsNUXwRkLptbR98lT9wLbkBZ2sMyzISiSFHWUB6ttosRBKX__QHbnDoKuvekfkhl0XBsz6JhLJSeAw"
+          }
+        }
+      }
+    }
+  ],
+  "nodeKeys": {
+    "valid": [
+      {
+        "jsonrpc": "2.0",
+        "id": "keys-1",
+        "method": "node.keys",
+        "params": {
+          "protocolVersion": "v1",
+          "organizationId": "org-1",
+          "nodeId": "node-01",
+          "messageId": "msg-keys-1",
+          "occurredAt": "2026-12-10T12:00:00Z",
+          "commandId": "keys-1",
+          "caCertificates": [],
+          "commandKeys": [
+            {
+              "alg": "Ed25519",
+              "keyId": "command-2026-12",
+              "publicKey": "6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw"
+            }
+          ]
+        }
+      }
+    ],
+    "invalid": [
+      {
+        "expectedError": "a key must be 32 bytes",
+        "jsonrpc": "2.0",
+        "id": "keys-2",
+        "method": "node.keys",
+        "params": {
+          "protocolVersion": "v1",
+          "organizationId": "org-1",
+          "nodeId": "node-01",
+          "messageId": "msg-keys-2",
+          "occurredAt": "2026-12-10T12:00:00Z",
+          "commandId": "keys-2",
+          "caCertificates": [],
+          "commandKeys": [
+            {
+              "keyId": "k",
+              "alg": "Ed25519",
+              "publicKey": "AAAA"
+            }
+          ]
+        }
+      },
+      {
+        "expectedError": "at least one key",
+        "jsonrpc": "2.0",
+        "id": "keys-3",
+        "method": "node.keys",
+        "params": {
+          "protocolVersion": "v1",
+          "organizationId": "org-1",
+          "nodeId": "node-01",
+          "messageId": "msg-keys-3",
+          "occurredAt": "2026-12-10T12:00:00Z",
+          "commandId": "keys-3",
+          "caCertificates": [],
+          "commandKeys": []
+        }
+      },
+      {
+        "expectedError": "events are not signed",
+        "jsonrpc": "2.0",
+        "method": "run.completed",
+        "params": {
+          "protocolVersion": "v1",
+          "organizationId": "org-1",
+          "nodeId": "node-01",
+          "messageId": "msg-ev-1",
+          "occurredAt": "2026-12-10T12:00:00Z",
+          "eventId": "ev-1",
+          "sequence": 1,
+          "signature": {
+            "alg": "Ed25519",
+            "keyId": "k",
+            "value": "AA"
+          }
+        }
+      }
+    ]
+  }
+}
