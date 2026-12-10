@@ -50,7 +50,7 @@ Binding `nodeId`, `organizationId` and `commandInstanceId` stops a command from 
   - `keyId`: which of the instance's keys;
   - `value`: base64url.
 
-  It is a detached signature in the envelope, not a JWS wrapper, so the envelope and its schemas stay as they are, plus one field.
+  It is a detached signature in the envelope, not a JWS wrapper, so the envelope and its schemas stay as they are, plus two fields (`signature` and `expiresAt`).
 - **Schemas.** `signature` and `expiresAt` are added, as optional fields, to the envelope's `params` and to `baseParams` in `messages.schema.json`. A schema validates one message and cannot know what was negotiated, so `messages.schema.json` also gets a `signedCommand` definition that requires both; implementations validate Command-to-node requests against it when the capability is active. The AUXP crate gets `sign` and `verify` helpers with JCS, so Command and Core share one implementation.
 
 ### What a node does
