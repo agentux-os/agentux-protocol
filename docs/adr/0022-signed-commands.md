@@ -32,9 +32,26 @@ Add the optional capability `command.signatures.v1`, negotiated like the other o
 
 ### How the node learns the key: a trust anchor in the enrollment token
 
-- **The trust anchor** is the SHA-256 of the RFC 8785 canonical JSON of `{"caCertificate": <the node CA of ADR 0031, base64 DER>, "commandKeys": [<the current command-signing public keys, with their keyId>]}`.
-- **The token carries it.** Enrollment tokens get a second version, `auxe2_<instanceId>_<trust anchor, 64 hex>_<secret, 64 hex>`. The operator hands the token to the node out of band, as today (provisioning file, the `aux` command, a screen), so the anchor does not travel through Command's proxy.
-- **Enrollment returns the material, the node checks it.** The `enrolled` answer gains `caCertificate` and `commandKeys`. The node computes their trust anchor and refuses the enrollment if it differs from the token's. A proxy that swaps the key or the CA is caught before the node trusts anything.
+- **The trust material** is the set of node CA certificates (ADR 0031) and command-signing public keys that Command accepts at a given time; during a rotation overlap, both the old and the new ones.
+- **The trust anchor** is the lowercase hex SHA-256 of the RFC 8785 canonical JSON of:
+  ```json
+  {"caCertificates": ["<DER, base64url>", ...], "commandKeys": [{"keyId": "...", "alg": "Ed25519", "publicKey": "<raw 32-byte key, base64url>"}, ...]}
+  ```
+  `caCertificates` is sorted by the SHA-256 of each DER, `commandKeys` by `keyId`, and base64url is without padding, so the same material always gives the same anchor.
+- **The token carries it.** Enrollment tokens get a second version, `auxe2_<instanceId>_<trust anchor, 64 hex>_<secret, 64 hex>`, about 156 characters.
+- **Enrollment returns the material, the node checks it.** The `enrolled` answer gains `caCertificates` and `commandKeys`. The node computes their trust anchor and refuses the enrollment if it differs from the token's. A proxy that swaps the key or the CA at enrollment is caught before the node trusts anything.
+
+### Where the operator gets a trustworthy anchor
+
+The check is only as good as the anchor in the token. Today the operator gets tokens and provisioning files from Command's HTTP API (`POST /v1/enrollment-tokens`), through the same proxy this ADR distrusts. A proxy could rewrite the anchor in that answer and then answer the enrollment with its own material. So:
+- **The source of truth is the host.** `agentux-command-keys init` (agentux ADR 0031) prints the anchor when it creates the keys, and `agentux-command-keys anchor` prints the current one, computed from the Podman secrets, not from Command's API.
+- **Tokens issued on the host are trusted as they are.** `agentux-command-keys token` issues `auxe2_` tokens and provisioning files through Command's loopback listener (`127.0.0.1:8080`), which no proxy is in front of.
+- **Tokens issued in the Office** carry the anchor Command computed, but the operator must compare it with the host's before handing the token out. The Office shows its first 16 hex characters, and so does `agentux-command-keys anchor`. A provisioning file can also carry the anchor in a separate `trustAnchor` field, filled from the host, which `aux provision` compares with the token's.
+- `aux node trust <anchor>`, used to confirm a node below, takes the value printed on the host, never one read from the Office.
+
+### Tokens issued before a rotation
+
+A token can live up to 30 days. Command stores, with each token's hash, the version of the trust material it was issued under, and answers its enrollment with that version's material as long as Command still accepts it (during the rotation overlap). A token whose material was retired, or was revoked after a compromise, is refused like an expired token, and the operator issues a new one. The Office says which pending tokens a rotation will invalidate.
 - **A proxy still sees the token itself** when the node redeems it. That lets it race the node to redeem it, which is today's risk. It can not make the node trust a foreign key. ADR 0031 asks for enrollment to reach Command's own TLS, which closes the race too.
 - **Old tokens.** `auxe1_` tokens keep working for nodes that do not offer the capability. A node that receives the key in answer to an `auxe1_` token treats it as trust on first use (below).
 
@@ -42,11 +59,11 @@ Add the optional capability `command.signatures.v1`, negotiated like the other o
 
 These nodes can only receive the key over their existing connection, which a proxy could alter. They have two ways:
 - **Re-enroll** with an `auxe2_` token. This is the recommended path, and the only one with the full guarantee.
-- **Trust on first use, then confirm.** The node accepts the key from an authenticated `node.keys` command once and starts verifying with it, but reports it as *unconfirmed*. The Office lists unconfirmed nodes. The operator confirms one by giving it the trust anchor out of band (`aux node trust <anchor>` or the provisioning file). Until then the node is protected against a proxy that appears later, but not against one that was there at that moment.
+- **Trust on first use, then confirm.** The node accepts the trust material (the CA certificates and command-signing keys) from one authenticated `node.keys` command and starts verifying with it, but reports it as *unconfirmed*. This is the only way an enrolled node receives the material for the first time; ADR 0031's migration uses it too. The Office lists unconfirmed nodes. The operator confirms one by giving it the trust anchor out of band (`aux node trust <anchor>` or the provisioning file). Until then the node is protected against a proxy that appears later, but not against one that was there at that moment.
 
 ### Rotation and compromise
 
-- **Planned rotation.** Command sends a `node.keys` command signed with the current key. It lists the keys the node accepts from then on, and the new trust anchor. Nodes accept the old and the new key during an overlap of at least the longest resend window (below), then only the new one. New tokens carry the new anchor.
+- **Planned rotation.** Command sends a `node.keys` command signed with the current key. It carries the whole trust material the node accepts from then on: CA certificates and command-signing keys. The node computes the new anchor from it; it does not take an anchor on trust. Nodes accept the old and the new key during an overlap of at least the resend window (below), then only the new one. New tokens carry the new anchor. A node CA rotation (ADR 0031) uses the same command.
 - **A lost key** means re-enrolling the nodes, as with the CA key in ADR 0031.
 - **A compromised key** can not be rotated by itself, because the attacker can sign a rotation too. The recovery is to create a new key and CA and re-enroll every node with `auxe2_` tokens carrying the new anchor. Until a node is re-enrolled, whoever holds the stolen key can sign commands and rotations for it; the Office lists the nodes not yet re-enrolled. An offline recovery key that can authorize a replacement is an open question.
 
@@ -63,11 +80,12 @@ Binding `nodeId`, `organizationId` and `commandInstanceId` stops a command from 
 
 ### Resends and the node's record of `commandId`s
 
-- **Resends.** When Command sends a command again (same `commandId`, after a reconnect), it signs it again with a fresh `occurredAt` and `expiresAt`. Command resends a `commandId` for at most **24 hours** after it first sent it (the resend window). After that it gives up and records the command as undelivered.
+- **Resends today.** Command reuses a `commandId` only when it dispatches a mission step's `run.start` again (`missions.rs`, a later attempt of the same step), and a step is given up after `STEP_TIMEOUT_HOURS` (24). Commands sent over the WebSocket use the `commandId` as the JSON-RPC `id` too, so leaving `id` out of the signature changes nothing in practice.
+- **A new rule for Command, for every signed command:** a resend of a `commandId` is signed again with a fresh `occurredAt` and `expiresAt`, and Command stops resending a `commandId` **24 hours** after it first sent it (the resend window); the mission step is then failed, as it is today at its timeout.
 - **The record.** For each `commandId`, the node keeps the answer it gave and the **latest** `expiresAt` it has seen. It keeps the entry for at least 24 hours plus 5 minutes after that `expiresAt`, so a legitimate resend inside the window always finds it and gets the same answer instead of running again. A captured copy, even a later resend, finds the entry while it is valid, and after that it has expired.
 - **It must survive a restart.** Today the gateway keeps the answers to the last 1,000 `commandId`s in memory (`Answers` in agentux-core `crates/agentux-gateway/src/commands.rs`), evicted by count and lost on restart. Only `run.start` has a durable idempotency key (`operation_idempotency_key`). With signatures, the record is durable for every command.
 - **Order.** The signature is checked before the record is consulted.
-- **Clocks.** A node allows a small clock skew (for example 60 seconds) when it checks `expiresAt`. A node whose clock is off by more than the expiry refuses every command, so nodes must keep time (NTP, as AgentUX OS does with systemd-timesyncd). Nodes report their clock offset in `node.status_changed`, and the Office warns when it nears the limit.
+- **Clocks.** A node allows a small clock skew (for example 60 seconds) when it checks `expiresAt`. A node whose clock is off by more than the expiry refuses every command, so nodes must keep time (NTP; AgentUX OS is based on Fedora Kinoite, which runs chronyd). Command estimates each node's clock offset from the `occurredAt` of the node's messages against their arrival, with no protocol change, and the Office warns when it nears the limit.
 
 ### The format
 
@@ -84,9 +102,10 @@ Binding `nodeId`, `organizationId` and `commandInstanceId` stops a command from 
 
 - `envelope.schema.json` and `baseParams` in `messages.schema.json`: optional `signature` and `expiresAt`.
 - `messages.schema.json`: a `signedCommand` definition that requires both. A schema validates one message and cannot know what was negotiated, so implementations validate Command-to-node requests against it when the capability is active.
-- `messages.schema.json`: the Command-to-node method `node.keys`, with `commandId`, `keys` (each `keyId`, `alg`, `publicKey` base64url, `notAfter` optional) and `trustAnchor`. It is accepted only signed by a key the node already trusts, except the single trust-on-first-use case above.
-- `enrollment.schema.json`: the `auxe2_` token pattern, and `caCertificate` and `commandKeys` in `enrolled`. ADR 0031 relies on these fields; they are defined here, in one place.
-- The AUXP crate: `sign`, `verify` and `trust_anchor` helpers with JCS, so Command and Core share one implementation, and fixtures in `fixtures/`.
+- `messages.schema.json`: the Command-to-node method `node.keys`, with `commandId`, `caCertificates` and `commandKeys` (each key `keyId`, `alg`, `publicKey`, `notAfter` optional), in the form of the trust anchor above. It is accepted only signed by a key the node already trusts, except the single trust-on-first-use case above.
+- `enrollment.schema.json`: the `auxe2_` token pattern, and `caCertificates` and `commandKeys` in `enrolled`. ADR 0031 relies on these fields; they are defined here, in one place.
+- The provisioning file (`crates/auxp/src/provision.rs`, `version` and `command` block): an optional `command.trustAnchor`.
+- The AUXP crate: `sign`, `verify` and `trust_anchor` helpers with JCS, so Command and Core share one implementation, and fixtures in `fixtures/`. Its enrollment module (`TOKEN_PREFIX`, `token_instance`) and the provisioning validation, which accepts only `auxe1_` today, learn `auxe2_`, and the fixture test that pins the token pattern changes with them.
 - README, capability section: `command.signatures.v1`, as for the other proposed capabilities.
 
 ### What a node does
@@ -122,7 +141,8 @@ Node events are not signed by this ADR. With ADR 0031, every node has a key of i
 
 **Harder:**
 - Command has one more key: the operator creates it, backs it up and rotates it, optionally through OpenBao.
-- Tokens get longer (`auxe2_`, about 150 characters), and nodes enrolled before the key existed must re-enroll or be confirmed for the full guarantee.
+- Tokens get longer (`auxe2_`, about 156 characters). The operator must take the anchor from the host, not from the Office, and nodes enrolled before the key existed must re-enroll or be confirmed for the full guarantee.
+- A rotation invalidates pending tokens issued under retired material.
 - A compromised signing key means re-enrolling every node.
 - Nodes keep a durable record of `commandId`s for the resend window, and must keep time.
 - Every command costs one signature at Command and one verification at the node. Both are cheap with Ed25519. The composite adds 3,373 bytes per command (3,309 for ML-DSA-65 and 64 for Ed25519), about 4.5 KB once base64url-encoded.
