@@ -37,6 +37,7 @@ Add the optional capability `command.signatures.v1`, negotiated like the other o
   ```json
   {"caCertificates": ["<DER, base64url>", ...], "commandKeys": [{"keyId": "...", "alg": "Ed25519", "publicKey": "<raw 32-byte key, base64url>"}, ...]}
   ```
+  A key's `notAfter` (in `node.keys`) is not part of the anchor.
   `caCertificates` is sorted by the SHA-256 of each DER, `commandKeys` by `keyId`, and base64url is without padding, so the same material always gives the same anchor.
 - **The token carries it.** Enrollment tokens get a second version, `auxe2_<instanceId>_<trust anchor, 64 hex>_<secret, 64 hex>`, about 156 characters.
 - **Enrollment returns the material, the node checks it.** The `enrolled` answer gains `caCertificates` and `commandKeys`. The node computes their trust anchor and refuses the enrollment if it differs from the token's. A proxy that swaps the key or the CA at enrollment is caught before the node trusts anything.
@@ -46,7 +47,10 @@ Add the optional capability `command.signatures.v1`, negotiated like the other o
 The check is only as good as the anchor in the token. Today the operator gets tokens and provisioning files from Command's HTTP API (`POST /v1/enrollment-tokens`), through the same proxy this ADR distrusts. A proxy could rewrite the anchor in that answer and then answer the enrollment with its own material. So:
 - **The source of truth is the host.** `agentux-command-keys init` (agentux ADR 0031) prints the anchor when it creates the keys, and `agentux-command-keys anchor` prints the current one, computed from the Podman secrets, not from Command's API.
 - **Tokens issued on the host are trusted as they are.** `agentux-command-keys token` issues `auxe2_` tokens and provisioning files through Command's loopback listener (`127.0.0.1:8080`), which no proxy is in front of.
-- **Tokens issued in the Office** carry the anchor Command computed, but the operator must compare it with the host's before handing the token out. The Office shows its first 16 hex characters, and so does `agentux-command-keys anchor`. A provisioning file can also carry the anchor in a separate `trustAnchor` field, filled from the host, which `aux provision` compares with the token's.
+- **Tokens issued in the Office** carry the anchor Command computed, but the Office is reached through the proxy, so nothing it displays can be trusted: a proxy could show the true anchor and hand over a token with another. The operator checks the anchor **inside the token itself** against the host's, before handing the token out, in one of these ways:
+  - mechanically, with `agentux-command-keys anchor --check <token>` on the host;
+  - with a separate `trustAnchor` field in the provisioning file, filled from the host, which `aux provision` compares with the token's;
+  - by eye, comparing at least the first 32 hex characters (128 bits). A shorter prefix is not enough: an attacker who can choose the material (any `keyId`, any key) can search for a second preimage of a 64-bit prefix with enough GPUs and time.
 - `aux node trust <anchor>`, used to confirm a node below, takes the value printed on the host, never one read from the Office.
 
 ### Tokens issued before a rotation
@@ -80,8 +84,8 @@ Binding `nodeId`, `organizationId` and `commandInstanceId` stops a command from 
 
 ### Resends and the node's record of `commandId`s
 
-- **Resends today.** Command reuses a `commandId` only when it dispatches a mission step's `run.start` again (`missions.rs`, a later attempt of the same step), and a step is given up after `STEP_TIMEOUT_HOURS` (24). Commands sent over the WebSocket use the `commandId` as the JSON-RPC `id` too, so leaving `id` out of the signature changes nothing in practice.
-- **A new rule for Command, for every signed command:** a resend of a `commandId` is signed again with a fresh `occurredAt` and `expiresAt`, and Command stops resending a `commandId` **24 hours** after it first sent it (the resend window); the mission step is then failed, as it is today at its timeout.
+- **Resends today.** Command reuses a `commandId` when it dispatches a mission step's `run.start` again (`missions.rs`, a later attempt of the same step), and a step is given up after `STEP_TIMEOUT_HOURS` (24). The operator route `POST /v1/nodes/{id}/command` also accepts a `commandId` chosen by the caller, so a caller can repeat one. Commands sent over the WebSocket use the `commandId` as the JSON-RPC `id` too, so leaving `id` out of the signature changes nothing in practice.
+- **A new rule for Command, for every signed command:** a resend of a `commandId` is signed again with a fresh `occurredAt` and `expiresAt`, and Command stops resending a `commandId` **24 hours** after it first sent it (the resend window); the mission step is then failed, as it is today at its timeout. The operator route follows the same rule: Command refuses a `commandId` it first sent to that node more than 24 hours ago.
 - **The record.** For each `commandId`, the node keeps the answer it gave and the **latest** `expiresAt` it has seen. It keeps the entry for at least 24 hours plus 5 minutes after that `expiresAt`, so a legitimate resend inside the window always finds it and gets the same answer instead of running again. A captured copy, even a later resend, finds the entry while it is valid, and after that it has expired.
 - **It must survive a restart.** Today the gateway keeps the answers to the last 1,000 `commandId`s in memory (`Answers` in agentux-core `crates/agentux-gateway/src/commands.rs`), evicted by count and lost on restart. Only `run.start` has a durable idempotency key (`operation_idempotency_key`). With signatures, the record is durable for every command.
 - **Order.** The signature is checked before the record is consulted.
@@ -135,7 +139,8 @@ Node events are not signed by this ADR. With ADR 0031, every node has a key of i
 ## Consequences
 
 **Easier:**
-- A compromised proxy, load balancer or network hop can read traffic it decrypts, but can no longer make a node act, nor hand a node a key of its own at enrollment.
+- A compromised proxy, load balancer or network hop can read traffic it decrypts, but can no longer forge or alter a command on its way to a node, nor hand a node a key of its own at enrollment.
+- **What it does not cover.** A proxy that is also in front of the Office and the API sees operators' session cookies and service tokens. With them it can ask Command for commands that Command then signs (`/v1/nodes/{id}/command`, missions, approvals). Signatures protect the path to the node and stored commands, not operator sessions that cross the proxy. Those commands are audited under the operator's identity; protecting the sessions is the job of OIDC, short sessions and the Office's own TLS.
 - Stored commands carry proof of origin for audits.
 - The format and helpers are reused for node event signatures and for the composite post-quantum signature.
 
