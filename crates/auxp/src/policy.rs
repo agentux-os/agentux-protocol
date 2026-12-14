@@ -36,6 +36,9 @@ pub const DEFAULTS: &[(&str, Decision)] = &[
     ("preferences.set", Decision::Confirm),
     // A bundle can add tools that run code on the machine (ADR 0021).
     ("catalog.apply", Decision::Confirm),
+    // Accepted only signed by a key the node already trusts, so key
+    // rotation needs no one at the node (ADR 0022).
+    ("node.keys", Decision::Allow),
 ];
 
 /// The default decision for `method`.

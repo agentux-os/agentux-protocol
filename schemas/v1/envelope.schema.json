@@ -24,7 +24,9 @@
         "throughSequence": { "type": "integer", "minimum": 0, "maximum": 9223372036854775807 },
         "missionId": { "type": "string", "minLength": 1 },
         "runId": { "type": "string", "minLength": 1 },
-        "sessionId": { "type": "string", "minLength": 1 }
+        "sessionId": { "type": "string", "minLength": 1 },
+        "signature": { "$ref": "messages.schema.json#/$defs/signature" },
+        "expiresAt": { "type": "string", "format": "date-time" }
       },
       "additionalProperties": true
     }

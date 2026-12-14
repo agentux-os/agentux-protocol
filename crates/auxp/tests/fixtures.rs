@@ -292,6 +292,79 @@ fn enrollment_fixtures() {
 }
 
 #[test]
+fn signed_command_fixtures_verify_and_refusals_fail() {
+    use auxp::signature::{CommandKey, DEFAULT_SKEW, Target, TrustMaterial};
+    let fixtures = read("fixtures/v1/signed-commands.json");
+    let vector = &fixtures["vector"];
+    let keys: Vec<CommandKey> = serde_json::from_value(vector["commandKeys"].clone()).unwrap();
+    let target = Target {
+        organization_id: "org-1",
+        node_id: "node-01",
+        command_instance_id: Some("cmd-0123456789abcdef"),
+    };
+    let at = |v: &Value| v.as_str().unwrap().parse::<jiff::Timestamp>().unwrap();
+    let signed = &vector["signed"];
+    let bytes = auxp::signature::signing_bytes(
+        signed["method"].as_str().unwrap(),
+        signed["params"].as_object().unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        String::from_utf8(bytes).unwrap(),
+        vector["signingBytes"].as_str().unwrap()
+    );
+    auxp::signature::verify_command(
+        signed,
+        &keys,
+        &target,
+        at(&vector["verifyAt"]),
+        DEFAULT_SKEW,
+    )
+    .unwrap();
+    auxp::validate(signed).unwrap();
+    auxp::validate_with_capabilities(signed, &[auxp::signature::CAPABILITY]).unwrap();
+    let trust = TrustMaterial {
+        ca_certificates: vec![],
+        command_keys: keys.clone(),
+    };
+    assert_eq!(
+        trust.anchor().unwrap(),
+        vector["trustAnchor"].as_str().unwrap()
+    );
+    for refused in fixtures["refused"].as_array().unwrap() {
+        let now = refused.get("now").map_or(at(&vector["verifyAt"]), at);
+        assert!(
+            auxp::signature::verify_command(&refused["message"], &keys, &target, now, DEFAULT_SKEW)
+                .is_err(),
+            "refused fixture verified: {}",
+            refused["expectedError"]
+        );
+    }
+    // Once negotiated, an unsigned command is refused.
+    let mut unsigned = signed.clone();
+    unsigned["params"]
+        .as_object_mut()
+        .unwrap()
+        .remove("signature");
+    assert!(auxp::validate_with_capabilities(&unsigned, &[auxp::signature::CAPABILITY]).is_err());
+    assert!(auxp::validate_with_capabilities(&unsigned, &[]).is_ok());
+    for message in fixtures["nodeKeys"]["valid"].as_array().unwrap() {
+        auxp::validate(message).unwrap();
+        assert!(
+            auxp::validate_with_capabilities(message, &[]).is_err(),
+            "node.keys needs the capability"
+        );
+    }
+    for message in fixtures["nodeKeys"]["invalid"].as_array().unwrap() {
+        assert!(
+            auxp::validate(message).is_err(),
+            "invalid node.keys fixture accepted: {}",
+            message["expectedError"]
+        );
+    }
+}
+
+#[test]
 fn enrollment_shapes_match_the_schema() {
     let schema = read("schemas/v1/enrollment.schema.json");
     let pattern = |name: &str| {
@@ -303,11 +376,13 @@ fn enrollment_shapes_match_the_schema() {
     assert_eq!(pattern("instanceId"), "^cmd-[0-9a-f]{16}$");
     assert_eq!(
         pattern("enrollmentToken"),
-        "^auxe1_cmd-[0-9a-f]{16}_[0-9a-f]{64}$"
+        "^(auxe1_cmd-[0-9a-f]{16}|auxe2_cmd-[0-9a-f]{16}_[0-9a-f]{64})_[0-9a-f]{64}$"
     );
     assert_eq!(pattern("nodeCredential"), "^auxn1_[0-9a-f]{64}$");
     let token = auxp::enrollment::token("cmd-0123456789abcdef", &"a".repeat(64));
     assert!(auxp::enrollment::token_instance(&token).is_some());
+    let v2 = auxp::enrollment::token_v2("cmd-0123456789abcdef", &"c".repeat(64), &"a".repeat(64));
+    assert!(auxp::enrollment::token_instance(&v2).is_some());
     assert!(auxp::enrollment::valid_credential(
         &auxp::enrollment::credential(&"b".repeat(64))
     ));

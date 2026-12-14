@@ -14,6 +14,8 @@
         "messageId": {"type": "string", "minLength": 1},
         "occurredAt": {"type": "string", "format": "date-time"},
         "commandId": {"type": "string", "minLength": 1},
+        "signature": {"$ref": "#/$defs/signature"},
+        "expiresAt": {"type": "string", "format": "date-time"},
         "eventId": {"type": "string", "minLength": 1},
         "sequence": {"type": "integer", "minimum": 1, "maximum": 9223372036854775807},
         "lastAcknowledgedSequence": {"type": "integer", "minimum": 0, "maximum": 9223372036854775807},
@@ -80,6 +82,56 @@
       },
       "additionalProperties": false
     },
+    "signature": {
+      "description": "A command's detached signature (ADR 0022): over the RFC 8785 canonical JSON of {method, params} without params.signature. Only on Command-to-node commands.",
+      "type": "object",
+      "required": ["alg", "keyId", "value"],
+      "properties": {
+        "alg": {"type": "string", "minLength": 1},
+        "keyId": {"type": "string", "minLength": 1, "maxLength": 128},
+        "value": {"type": "string", "pattern": "^[A-Za-z0-9_-]+$"}
+      },
+      "additionalProperties": false
+    },
+    "commandKey": {
+      "description": "A command-signing public key (ADR 0022). notAfter is not part of the trust anchor.",
+      "type": "object",
+      "required": ["keyId", "alg", "publicKey"],
+      "properties": {
+        "keyId": {"type": "string", "minLength": 1, "maxLength": 128},
+        "alg": {"const": "Ed25519"},
+        "publicKey": {"description": "The raw 32-byte key, base64url without padding.", "type": "string", "pattern": "^[A-Za-z0-9_-]{43}$"},
+        "notAfter": {"type": "string", "format": "date-time"}
+      },
+      "additionalProperties": false
+    },
+    "trustMaterial": {
+      "description": "What a node trusts from its Command (ADR 0022): node CA certificates (agentux ADR 0031) and command-signing keys.",
+      "type": "object",
+      "required": ["caCertificates", "commandKeys"],
+      "properties": {
+        "caCertificates": {"type": "array", "items": {"description": "A DER certificate, base64url without padding.", "type": "string", "pattern": "^[A-Za-z0-9_-]+$"}},
+        "commandKeys": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/commandKey"}}
+      }
+    },
+    "signedCommand": {
+      "description": "A Command-to-node command on a connection that negotiated command.signatures.v1 (ADR 0022): it carries signature and expiresAt. A schema can not know what was negotiated; implementations apply this definition when it was.",
+      "type": "object",
+      "required": ["params"],
+      "properties": {
+        "params": {
+          "type": "object",
+          "required": ["signature", "expiresAt"],
+          "properties": {
+            "signature": {"$ref": "#/$defs/signature"},
+            "expiresAt": {"type": "string", "format": "date-time"},
+            "lastAcknowledgedSequence": {"maximum": 9007199254740991},
+            "throughSequence": {"maximum": 9007199254740991},
+            "requestedAfterSequence": {"maximum": 9007199254740991}
+          }
+        }
+      }
+    },
     "nodeAlertEvent": {
       "oneOf": [
         {"type": "object", "required": ["kind", "alert"], "properties": {"kind": {"const": "state"}, "alert": {"$ref": "#/$defs/nodeAlertState"}}, "additionalProperties": false},
@@ -143,6 +195,7 @@
     {"allOf": [{"$ref": "#/$defs/request"}, {"properties": {"method": {"const": "preferences.set"}, "params": {"required": ["commandId", "preferences"]}}}]},
     {"allOf": [{"$ref": "#/$defs/request"}, {"properties": {"method": {"const": "node.events.ack"}, "params": {"required": ["commandId", "throughSequence"], "allOf": [{"if": {"properties": {"acknowledgementType": {"const": "snapshot_checkpoint"}}, "required": ["acknowledgementType"]}, "then": {"required": ["checkpointId"]}}, {"if": {"required": ["checkpointId"]}, "then": {"properties": {"acknowledgementType": {"const": "snapshot_checkpoint"}}}}]}}}]},
     {"allOf": [{"$ref": "#/$defs/request"}, {"properties": {"method": {"const": "node.snapshot"}, "params": {"required": ["commandId", "checkpointId", "requestedAfterSequence", "pageSize"]}}}]},
+    {"allOf": [{"$ref": "#/$defs/request"}, {"properties": {"method": {"const": "node.keys"}, "params": {"required": ["commandId", "caCertificates", "commandKeys"], "allOf": [{"$ref": "#/$defs/trustMaterial"}]}}}]},
     {"allOf": [{"$ref": "#/$defs/request"}, {"properties": {"method": {"const": "catalog.apply"}, "params": {"required": ["commandId", "applyRevision", "catalogVersion", "sha256", "content"], "allOf": [{"$ref": "organization-catalog.schema.json#/$defs/applyParams"}]}}}]},
     {"allOf": [{"$ref": "#/$defs/request"}, {"properties": {"method": {"const": "artifact.get"}, "params": {"required": ["commandId", "artifactId", "sha256", "offset", "maxBytes"], "allOf": [{"$ref": "artifact-lifecycle.schema.json#/$defs/getParams"}]}}}]},
     {"allOf": [{"$ref": "#/$defs/notification"}, {"properties": {"method": {"const": "node.status_changed"}, "params": {"required": ["eventId", "sequence", "node"], "properties": {"node": {"$ref": "#/$defs/nodeState"}}}}}]},

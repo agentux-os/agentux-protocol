@@ -31,6 +31,7 @@ pub const COMMANDS: &[&str] = &[
     "node.snapshot",
     "artifact.get",
     "catalog.apply",
+    "node.keys",
 ];
 
 /// Node → Command events: notifications with an `eventId` and a per-node
@@ -127,6 +128,7 @@ pub fn required_params(method: &str) -> Option<&'static [&'static str]> {
             "isolationPolicy",
             "requestedCapabilities",
         ],
+        "node.keys" => &["commandId", "caCertificates", "commandKeys"],
         "run.cancel" | "run.pause" | "run.resume" | "run.snapshot" => &["commandId", "runId"],
         "request.resolve" => &["commandId", "runId", "requestId", "resolution"],
         "bus.post" => &["commandId", "runId", "message"],
@@ -159,5 +161,6 @@ mod tests {
         assert_eq!(kind("node.snapshot"), Some(Kind::Command));
         assert_eq!(kind("artifact.get"), Some(Kind::Command));
         assert_eq!(kind("catalog.apply"), Some(Kind::Command));
+        assert_eq!(kind("node.keys"), Some(Kind::Command));
     }
 }

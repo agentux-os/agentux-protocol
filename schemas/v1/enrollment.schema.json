@@ -10,9 +10,9 @@
       "pattern": "^cmd-[0-9a-f]{16}$"
     },
     "enrollmentToken": {
-      "description": "Single use, expiring, issued by one Command server, which it names. Shown once; servers keep only a hash.",
+      "description": "Single use, expiring, issued by one Command server, which it names. Shown once; servers keep only a hash. auxe2_ tokens also carry the trust anchor of the server's node CA and command-signing keys (ADR 0022).",
       "type": "string",
-      "pattern": "^auxe1_cmd-[0-9a-f]{16}_[0-9a-f]{64}$"
+      "pattern": "^(auxe1_cmd-[0-9a-f]{16}|auxe2_cmd-[0-9a-f]{16}_[0-9a-f]{64})_[0-9a-f]{64}$"
     },
     "nodeCredential": {
       "description": "The node's own secret at the server that enrolled it, bound to its node id and organization. Returned once, by the redemption; never in any other answer, event or log.",
@@ -100,6 +100,21 @@
         },
         "approved": {
           "type": "boolean"
+        },
+        "caCertificates": {
+          "description": "The server's node CA certificates (ADR 0022, agentux ADR 0031), DER base64url without padding. With an auxe2_ token, the node checks them and commandKeys against the token's trust anchor.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$"
+          }
+        },
+        "commandKeys": {
+          "description": "The server's command-signing public keys (ADR 0022).",
+          "type": "array",
+          "items": {
+            "$ref": "messages.schema.json#/$defs/commandKey"
+          }
         }
       }
     },

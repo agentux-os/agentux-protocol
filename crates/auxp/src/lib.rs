@@ -13,6 +13,8 @@
 //! - [`enrollment`]: enrollment tokens, node credentials, instance ids.
 //! - [`provision`]: the provision file `aux provision` reads and Command
 //!   hands out with tokens.
+//! - [`signature`]: signed commands (ADR 0022): canonical JSON, signing,
+//!   verification and the trust anchor.
 //! - [`schemas`]: the JSON Schemas themselves, for contract tests.
 
 pub mod activity;
@@ -26,6 +28,7 @@ pub mod policy;
 pub mod provision;
 pub mod replay;
 pub mod schemas;
+pub mod signature;
 pub mod snapshot;
 
 mod message;

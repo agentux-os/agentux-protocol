@@ -11,6 +11,8 @@
 //! command:
 //!   url: https://command.acme.org
 //!   enrollmentToken: auxe1_cmd-..._...
+//!   # With an auxe2_ token, the trust anchor printed on Command's host:
+//!   # trustAnchor: 3f0c...
 //!   nodeName: build-01
 //! policy:
 //!   commands:
@@ -71,6 +73,10 @@ pub struct CommandJoin {
     pub enrollment_token: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub node_name: Option<String>,
+    /// The trust anchor taken from Command's host (ADR 0022), compared with
+    /// the `auxe2_` token's, so a token that crossed a proxy can be checked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trust_anchor: Option<String>,
 }
 
 /// A host, user or node name: letters, digits, `-`, `_`, `.`, not starting
@@ -113,9 +119,26 @@ impl Provision {
         if let Some(join) = &self.command {
             if enrollment::token_instance(&join.enrollment_token).is_none() {
                 return Err(
-                    "command.enrollmentToken is not an AgentUX Command enrollment token (auxe1_...)"
+                    "command.enrollmentToken is not an AgentUX Command enrollment token (auxe1_... or auxe2_...)"
                         .into(),
                 );
+            }
+            if let Some(anchor) = &join.trust_anchor {
+                if !enrollment::valid_anchor(anchor) {
+                    return Err("command.trustAnchor must be 64 lowercase hex digits".into());
+                }
+                match enrollment::token_trust_anchor(&join.enrollment_token) {
+                    None => {
+                        return Err("command.trustAnchor needs an auxe2_ enrollment token".into());
+                    }
+                    Some(carried) if carried != anchor => {
+                        return Err(
+                            "command.enrollmentToken carries another trust anchor than command.trustAnchor; do not use it"
+                                .into(),
+                        );
+                    }
+                    Some(_) => {}
+                }
             }
             if !NODE_PROFILES.contains(&self.profile.as_str()) {
                 return Err(format!(
@@ -160,6 +183,7 @@ mod tests {
                 url: "https://command.acme.org".into(),
                 enrollment_token: token(),
                 node_name: Some("build-01".into()),
+                trust_anchor: None,
             }),
             policy: Some(json!({"commands": {"run.start": "allow"}})),
             preferences: None,
