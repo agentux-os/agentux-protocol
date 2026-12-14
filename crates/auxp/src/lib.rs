@@ -15,11 +15,14 @@
 //!   hands out with tokens.
 //! - [`signature`]: signed commands (ADR 0022): canonical JSON, signing,
 //!   verification and the trust anchor.
+//! - [`certificate`]: node certificates (ADR 0023): the capability, the
+//!   identity URI and when to renew.
 //! - [`schemas`]: the JSON Schemas themselves, for contract tests.
 
 pub mod activity;
 pub mod artifact;
 pub mod catalog;
+pub mod certificate;
 pub mod codes;
 pub mod enrollment;
 pub mod methods;

@@ -388,3 +388,18 @@ fn enrollment_shapes_match_the_schema() {
     ));
     assert!(!auxp::enrollment::valid_node_id("Build 01"));
 }
+
+#[test]
+fn certificate_renewal_needs_its_capability() {
+    use auxp::certificate::{CAPABILITY, RENEW};
+    let fixtures = read("fixtures/v1/messages.json");
+    let renew = fixtures["valid"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["method"] == RENEW)
+        .expect("a valid node.certificate.renew fixture");
+    auxp::validate_with_capabilities(renew, &[CAPABILITY]).unwrap();
+    assert!(auxp::validate_with_capabilities(renew, &[]).is_err());
+    assert_eq!(auxp::methods::kind(RENEW), Some(auxp::methods::Kind::Node));
+}

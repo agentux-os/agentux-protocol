@@ -72,6 +72,7 @@ const accepted = (message) => {
     }
   }
   if (message.method === "artifact.get" && (!message.params.commandId || !message.params.artifactId || [...message.params.artifactId].length > 128 || !/^[a-f0-9]{64}$/.test(message.params.sha256 ?? "") || !Number.isInteger(message.params.offset) || message.params.offset < 0 || message.params.offset > 26214400 || !Number.isInteger(message.params.maxBytes) || message.params.maxBytes < 1 || message.params.maxBytes > 262144)) return false;
+  if (message.method === "node.certificate.renew" && ("eventId" in message.params || "sequence" in message.params || typeof message.params.certificateRequest !== "string" || !/^[A-Za-z0-9_-]{1,8192}$/.test(message.params.certificateRequest))) return false;
   if (message.method === "node.heartbeat" && ("eventId" in message.params || "sequence" in message.params || !["ready", "draining", "error"].includes(message.params.status) || !message.params.capacity || typeof message.params.capacity !== "object" || Array.isArray(message.params.capacity))) return false;
   if (message.method === "node.status_changed") {
     const node = message.params.node;

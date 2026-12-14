@@ -71,6 +71,10 @@
             "string",
             "null"
           ]
+        },
+        "certificateRequest": {
+          "description": "Optional (ADR 0023): the node's certificate signing request. A Command with a node CA signs it and answers with certificate; one without ignores it. A request that does not verify refuses the redemption (400, certificate_request_invalid) without spending the token.",
+          "$ref": "messages.schema.json#/$defs/certificateRequest"
         }
       }
     },
@@ -115,7 +119,22 @@
           "items": {
             "$ref": "messages.schema.json#/$defs/commandKey"
           }
+        },
+        "certificate": {
+          "description": "The node certificate issued for the redemption's certificateRequest (ADR 0023), DER base64url without padding.",
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "certificateNotAfter": {
+          "type": "string",
+          "format": "date-time"
         }
+      },
+      "dependentRequired": {
+        "certificate": [
+          "certificateNotAfter"
+        ]
       }
     },
     "refused": {
