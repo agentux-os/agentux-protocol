@@ -1,6 +1,6 @@
 # ADR 0022: Command signs the commands it sends to nodes
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-10
 - **Issue:** [agentux-protocol#26](https://github.com/agentux-os/agentux-protocol/issues/26); with agentux ADR 0031, node identity with mTLS ([agentux#59](https://github.com/agentux-os/agentux/pull/59); link to `docs/adr/0031-node-identity-with-mtls.md` once merged)
 
