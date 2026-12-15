@@ -101,6 +101,7 @@ The contract is [`schemas/v1/enrollment.schema.json`](schemas/v1/enrollment.sche
 |---|---|---|
 | `node.hello` | node → command | Authenticate and negotiate capabilities |
 | `node.heartbeat` | node → command | Report liveness and capacity |
+| `node.certificate.renew` | node → command | Get a node certificate for a new key, with `certificateRequest` (`node.certificates.v1`, [ADR 0023](docs/adr/0023-node-certificates.md)) |
 | `node.resume` | command → node | Ask the node to replay retained event notifications after Command's cursor |
 | `node.events.ack` | command → node | Acknowledge Command's highest contiguous, durably applied event sequence |
 | `run.start` | command → node | Start a technical run for a mission |
@@ -181,6 +182,17 @@ The proposed `organization.catalog.v1` ([ADR 0021](docs/adr/0021-organization-ca
 The `command.signatures.v1` capability ([ADR 0022](docs/adr/0022-signed-commands.md)) has Command sign every command it sends to a node with an Ed25519 key of its instance: a detached signature in `params.signature` over the RFC 8785 canonical form of `method` and `params`, bound to the node, the organization and the Command instance, and valid until `params.expiresAt`, at most 5 minutes after `occurredAt`. The node learns the public key at enrollment and checks it against a trust anchor carried by the enrollment token (`auxe2_<instanceId>_<anchor>_<secret>`), whose source of truth is Command's host, so a proxy can not substitute its own key. Rotation goes through a signed `node.keys` command carrying the CA certificates and keys. A node refuses anything that does not verify (`command_signature_invalid`), keeps a durable record of `commandId`s for Command's 24-hour resend window, and, once it holds a key, requires the capability whatever the hello result says. It is active only where both implementations offer and accept it.
 
 The crate implements it in `auxp::signature` (canonical JSON, `sign_command`, `verify_command`, `TrustMaterial::anchor`), and `fixtures/v1/signed-commands.json` holds a test vector that the Rust tests and `scripts/validate-fixtures.mjs` both check.
+
+### Node certificates (proposed optional v1 capability)
+
+The `node.certificates.v1` capability ([ADR 0023](docs/adr/0023-node-certificates.md), agentux ADR 0031) gives a node a TLS client certificate from Command's node CA:
+- **The certificate.** Its only identity is the SAN URI `agentux://<instanceId>/<organizationId>/<nodeId>`. It is valid for 30 days.
+- **The request.** The node sends a PKCS#10 request (`certificateRequest`, DER base64url, an ECDSA P-256 or Ed25519 key) with its enrollment, and gets `certificate` and `certificateNotAfter` in the answer.
+- **Renewal.** Once a third of the lifetime is left, the node renews with the node request `node.certificate.renew` on `POST /v1/protocol/messages`, with a new key each time. A node enrolled before Command had a CA sends the same request once, with its bearer credential.
+- **Lost answers.** The node writes its key and request durably before sending, and sends the same request again until it is answered. Command answers the pending request with the same certificate.
+- **Refusals.** They read `certificate_request_invalid` or `certificate_renewal_refused`.
+
+The crate has the capability, the URI and the renewal rule in `auxp::certificate`.
 
 ### `node.resume` replay contract
 

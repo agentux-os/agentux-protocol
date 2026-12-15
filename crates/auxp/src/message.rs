@@ -109,6 +109,12 @@ pub fn validate(message: &Value) -> Result<(), String> {
                     .map_err(|error| format!("invalid node alert payload: {error}"))?;
             alert.validate()?;
         }
+        "node.certificate.renew" => {
+            if params.contains_key("eventId") || params.contains_key("sequence") {
+                return Err("node.certificate.renew must not carry eventId or sequence".into());
+            }
+            crate::certificate::check_request_shape(text("certificateRequest"))?;
+        }
         "node.heartbeat" => {
             if params.contains_key("eventId") || params.contains_key("sequence") {
                 return Err("node.heartbeat must not carry eventId or sequence".into());
@@ -325,6 +331,12 @@ pub fn validate_with_capabilities(message: &Value, accepted: &[&str]) -> Result<
                 crate::signature::CAPABILITY
             ));
         }
+    }
+    if method == crate::certificate::RENEW && !accepted.contains(&crate::certificate::CAPABILITY) {
+        return Err(format!(
+            "{method} requires negotiated capability {}",
+            crate::certificate::CAPABILITY
+        ));
     }
     if method == "catalog.apply" && !accepted.contains(&crate::catalog::CAPABILITY) {
         return Err(format!(

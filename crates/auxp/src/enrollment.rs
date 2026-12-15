@@ -150,7 +150,7 @@ pub const PRODUCT: &str = "agentux-command";
 ///
 /// Enrollment messages ignore fields they do not know, like every AUXP v1
 /// message: fields added later in v1 must not break older nodes or servers.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct Redemption {
     pub token: String,
@@ -158,19 +158,24 @@ pub struct Redemption {
     pub node_name: Option<String>,
     #[serde(default)]
     pub hostname: Option<String>,
+    /// The node's certificate signing request (ADR 0023), DER base64url.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub certificate_request: Option<String>,
 }
 
 impl Redemption {
     pub fn check(&self) -> Result<(), String> {
-        token_instance(&self.token)
-            .map(|_| ())
-            .ok_or_else(|| "not an enrollment token".into())
+        token_instance(&self.token).ok_or("not an enrollment token")?;
+        if let Some(request) = &self.certificate_request {
+            crate::certificate::check_request_shape(request)?;
+        }
+        Ok(())
     }
 }
 
 /// The answer to a redemption: the node's identity and its credential, the
 /// only time the credential is ever returned.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct Enrolled {
     pub instance_id: String,
@@ -183,6 +188,13 @@ pub struct Enrolled {
     /// the server has them.
     #[serde(flatten, default, skip_serializing_if = "TrustMaterial::is_empty")]
     pub trust: TrustMaterial,
+    /// The node certificate issued for the redemption's
+    /// `certificateRequest` (ADR 0023), DER base64url.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub certificate: Option<String>,
+    /// When `certificate` expires, RFC 3339.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub certificate_not_after: Option<String>,
 }
 
 impl Enrolled {
@@ -198,6 +210,22 @@ impl Enrolled {
         }
         if !valid_credential(&self.node_secret) {
             return Err("nodeSecret is not a node credential".into());
+        }
+        match (&self.certificate, &self.certificate_not_after) {
+            (None, None) => {}
+            (Some(certificate), Some(not_after)) => {
+                if certificate.is_empty()
+                    || !certificate
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+                {
+                    return Err("certificate must be base64url without padding".into());
+                }
+                not_after
+                    .parse::<jiff::Timestamp>()
+                    .map_err(|e| format!("certificateNotAfter must be RFC 3339: {e}"))?;
+            }
+            _ => return Err("certificate and certificateNotAfter go together".into()),
         }
         if !self.trust.is_empty() {
             self.trust.check()?;
@@ -302,6 +330,7 @@ mod tests {
             node_secret: credential(&"b".repeat(64)),
             approved: true,
             trust: trust.clone(),
+            ..Enrolled::default()
         };
         enrolled.check().unwrap();
         let v2 = token_v2(INSTANCE, &anchor, &"a".repeat(64));

@@ -11,7 +11,7 @@ pub const BASE_PARAMS: &[&str] = &[
 ];
 
 /// Node → Command requests.
-pub const NODE: &[&str] = &["node.hello", "node.heartbeat"];
+pub const NODE: &[&str] = &["node.hello", "node.heartbeat", "node.certificate.renew"];
 
 /// Command → node commands.
 pub const COMMANDS: &[&str] = &[
@@ -98,6 +98,7 @@ pub fn required_params(method: &str) -> Option<&'static [&'static str]> {
             "supportedProtocolVersions",
         ],
         "node.heartbeat" => &["status", "capacity"],
+        "node.certificate.renew" => &["certificateRequest"],
         "node.status_changed" => &["eventId", "sequence", "node"],
         "node.alert" => &["eventId", "sequence", "alert"],
         "node.resume" => &["commandId", "lastAcknowledgedSequence"],
@@ -162,5 +163,6 @@ mod tests {
         assert_eq!(kind("artifact.get"), Some(Kind::Command));
         assert_eq!(kind("catalog.apply"), Some(Kind::Command));
         assert_eq!(kind("node.keys"), Some(Kind::Command));
+        assert_eq!(kind(crate::certificate::RENEW), Some(Kind::Node));
     }
 }

@@ -38,7 +38,8 @@
         "appliedCatalog": {"$ref": "organization-catalog.schema.json#/$defs/appliedCatalog"},
         "activity": {"$ref": "execution-activity.schema.json#/$defs/activity"},
         "node": {"$ref": "#/$defs/nodeState"},
-        "alert": {"$ref": "#/$defs/nodeAlertEvent"}
+        "alert": {"$ref": "#/$defs/nodeAlertEvent"},
+        "certificateRequest": {"$ref": "#/$defs/certificateRequest"}
       },
       "additionalProperties": true
     },
@@ -102,6 +103,23 @@
         "alg": {"const": "Ed25519"},
         "publicKey": {"description": "The raw 32-byte key, base64url without padding.", "type": "string", "pattern": "^[A-Za-z0-9_-]{43}$"},
         "notAfter": {"type": "string", "format": "date-time"}
+      },
+      "additionalProperties": false
+    },
+    "certificateRequest": {
+      "description": "A PKCS#10 certificate signing request (ADR 0023), DER, base64url without padding: an ECDSA P-256 or Ed25519 key. Command takes only its public key.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 8192,
+      "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "certificateResult": {
+      "description": "node.certificate.renew result (ADR 0023): the node certificate, DER base64url without padding, issued by Command's node CA with the node's URI as its only SAN, and its expiry.",
+      "type": "object",
+      "required": ["certificate", "certificateNotAfter"],
+      "properties": {
+        "certificate": {"type": "string", "minLength": 1, "pattern": "^[A-Za-z0-9_-]+$"},
+        "certificateNotAfter": {"type": "string", "format": "date-time"}
       },
       "additionalProperties": false
     },
@@ -182,6 +200,7 @@
   },
   "oneOf": [
     {"allOf": [{"$ref": "#/$defs/request"}, {"properties": {"method": {"const": "node.hello"}, "params": {"required": ["capabilities", "agentuxVersion", "supportedProtocolVersions"]}}}]},
+    {"allOf": [{"$ref": "#/$defs/request"}, {"properties": {"method": {"const": "node.certificate.renew"}, "params": {"required": ["certificateRequest"], "not": {"anyOf": [{"required": ["eventId"]}, {"required": ["sequence"]}]}}}}]},
     {"allOf": [{"$ref": "#/$defs/notification"}, {"properties": {"method": {"const": "node.heartbeat"}, "params": {"required": ["status", "capacity"], "not": {"anyOf": [{"required": ["eventId"]}, {"required": ["sequence"]}]}}}}]},
     {"allOf": [{"$ref": "#/$defs/request"}, {"properties": {"method": {"const": "node.resume"}, "params": {"required": ["commandId", "lastAcknowledgedSequence"]}}}]},
     {"allOf": [{"$ref": "#/$defs/request"}, {"properties": {"method": {"const": "run.start"}, "params": {"required": ["commandId", "missionId", "runId", "repository", "prompt", "pipeline", "roles", "budget", "isolationPolicy", "requestedCapabilities"]}}}]},

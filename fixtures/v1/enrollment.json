@@ -44,6 +44,11 @@
         "token": "auxe1_cmd-0123456789abcdef_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "hostname": "box",
         "addedLaterInV1": true
+      },
+      {
+        "token": "auxe1_cmd-0123456789abcdef_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "hostname": "node-01",
+        "certificateRequest": "MIGRMEUCAQAwEjEQMA4GA1UEAwwHaWdub3JlZDAqMAUGAytlcAMhABMFNifpqH-yw498hKdVqsqNVBvTDOLPzqOFdDkLBWdfoAAwBQYDK2VwA0EA2gJKS0HusIDMhn2ri47ZkBI_cF-GfNz859N2xlpRxDVKsVvabmsTFznBwtuxpUYPtda2mh9zr3a1ZHzvm04PBg"
       }
     ],
     "invalid": [
@@ -54,6 +59,11 @@
       {
         "expectedError": "short secret",
         "token": "auxe1_cmd-0123456789abcdef_short"
+      },
+      {
+        "expectedError": "a padded certificateRequest",
+        "token": "auxe1_cmd-0123456789abcdef_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "certificateRequest": "MIIB+jCB=="
       }
     ]
   },
@@ -80,6 +90,15 @@
         "nodeSecret": "auxn1_dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
         "approved": true,
         "addedLaterInV1": "ignored"
+      },
+      {
+        "instanceId": "cmd-0123456789abcdef",
+        "organizationId": "org-demo",
+        "nodeId": "node-01",
+        "nodeSecret": "auxn1_dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "approved": true,
+        "certificate": "MIIBZzCCAQ6gAwIBAgIUI3YnWsBDJUtKULSCsI7QRKwpk-QwCgYIKoZIzj0EAwIwIjEgMB4GA1UEAwwXQWdlbnRVWCBDb21tYW5kIG5vZGUgQ0EwHhcNMjYxMjE0MjExNTAwWhcNMjcwMTEzMjExNTAwWjASMRAwDgYDVQQDDAdpZ25vcmVkMCowBQYDK2VwAyEAEwU2J-mof7LDj3yEp1Wqyo1UG9MM4s_Oo4V0OQsFZ1-jYTBfMDoGA1UdEQQzMDGGL2FnZW50dXg6Ly9jbWQtMDEyMzQ1Njc4OWFiY2RlZi9vcmctZGVtby9ub2RlLTAxMBMGA1UdJQQMMAoGCCsGAQUFBwMCMAwGA1UdEwEB_wQCMAAwCgYIKoZIzj0EAwIDRwAwRAIgDic-n2Rpxd2LVcoiVsR0OWFutThfG1CPVEftFY4JP10CIFuCWQdu6ZHwv60vYuQ7t9mXbKazrdSnVW2X8udK9opF",
+        "certificateNotAfter": "2027-01-13T12:00:00Z"
       }
     ],
     "invalid": [
@@ -97,6 +116,15 @@
         "nodeId": "Build 01",
         "nodeSecret": "auxn1_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
         "approved": true
+      },
+      {
+        "expectedError": "a certificate without its expiry",
+        "instanceId": "cmd-0123456789abcdef",
+        "organizationId": "org-demo",
+        "nodeId": "node-01",
+        "nodeSecret": "auxn1_dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "approved": true,
+        "certificate": "MIIBZzCCAQ6gAwIBAgIUI3YnWsBDJUtKULSCsI7QRKwpk-QwCgYIKoZIzj0EAwIwIjEgMB4GA1UEAwwXQWdlbnRVWCBDb21tYW5kIG5vZGUgQ0EwHhcNMjYxMjE0MjExNTAwWhcNMjcwMTEzMjExNTAwWjASMRAwDgYDVQQDDAdpZ25vcmVkMCowBQYDK2VwAyEAEwU2J-mof7LDj3yEp1Wqyo1UG9MM4s_Oo4V0OQsFZ1-jYTBfMDoGA1UdEQQzMDGGL2FnZW50dXg6Ly9jbWQtMDEyMzQ1Njc4OWFiY2RlZi9vcmctZGVtby9ub2RlLTAxMBMGA1UdJQQMMAoGCCsGAQUFBwMCMAwGA1UdEwEB_wQCMAAwCgYIKoZIzj0EAwIDRwAwRAIgDic-n2Rpxd2LVcoiVsR0OWFutThfG1CPVEftFY4JP10CIFuCWQdu6ZHwv60vYuQ7t9mXbKazrdSnVW2X8udK9opF"
       }
     ]
   },
