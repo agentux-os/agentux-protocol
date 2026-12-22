@@ -36,6 +36,8 @@
         "catalogVersion": {"type": "integer", "minimum": 1},
         "content": {"type": "string", "minLength": 1, "maxLength": 262144},
         "appliedCatalog": {"$ref": "organization-catalog.schema.json#/$defs/appliedCatalog"},
+        "nodeKind": {"enum": ["workstation", "autonomous_container"]},
+        "autoApprovePermissions": {"type": "boolean"},
         "activity": {"$ref": "execution-activity.schema.json#/$defs/activity"},
         "node": {"$ref": "#/$defs/nodeState"},
         "alert": {"$ref": "#/$defs/nodeAlertEvent"},
@@ -64,7 +66,15 @@
       "properties": {
         "nodeId": {"type": "string", "minLength": 1, "maxLength": 128},
         "status": {"enum": ["ready", "draining", "error"]},
-        "capacity": {"type": "object"}
+        "capacity": {
+          "type": "object",
+          "properties": {
+            "activeRuns": {"type": "integer", "minimum": 0},
+            "waitingForHuman": {"type": "integer", "minimum": 0},
+            "maxActiveRuns": {"type": "integer", "minimum": 1}
+          },
+          "additionalProperties": true
+        }
       },
       "additionalProperties": false
     },
@@ -201,7 +211,7 @@
   "oneOf": [
     {"allOf": [{"$ref": "#/$defs/request"}, {"properties": {"method": {"const": "node.hello"}, "params": {"required": ["capabilities", "agentuxVersion", "supportedProtocolVersions"]}}}]},
     {"allOf": [{"$ref": "#/$defs/request"}, {"properties": {"method": {"const": "node.certificate.renew"}, "params": {"required": ["certificateRequest"], "not": {"anyOf": [{"required": ["eventId"]}, {"required": ["sequence"]}]}}}}]},
-    {"allOf": [{"$ref": "#/$defs/notification"}, {"properties": {"method": {"const": "node.heartbeat"}, "params": {"required": ["status", "capacity"], "not": {"anyOf": [{"required": ["eventId"]}, {"required": ["sequence"]}]}}}}]},
+    {"allOf": [{"$ref": "#/$defs/notification"}, {"properties": {"method": {"const": "node.heartbeat"}, "params": {"required": ["status", "capacity"], "properties": {"capacity": {"type": "object", "properties": {"activeRuns": {"type": "integer", "minimum": 0}, "waitingForHuman": {"type": "integer", "minimum": 0}, "maxActiveRuns": {"type": "integer", "minimum": 1}}, "additionalProperties": true}}, "not": {"anyOf": [{"required": ["eventId"]}, {"required": ["sequence"]}]}}}}]},
     {"allOf": [{"$ref": "#/$defs/request"}, {"properties": {"method": {"const": "node.resume"}, "params": {"required": ["commandId", "lastAcknowledgedSequence"]}}}]},
     {"allOf": [{"$ref": "#/$defs/request"}, {"properties": {"method": {"const": "run.start"}, "params": {"required": ["commandId", "missionId", "runId", "repository", "prompt", "pipeline", "roles", "budget", "isolationPolicy", "requestedCapabilities"]}}}]},
     {"allOf": [{"$ref": "#/$defs/request"}, {"properties": {"method": {"enum": ["run.cancel", "run.pause", "run.resume"]}, "params": {"required": ["commandId", "runId"]}}}]},

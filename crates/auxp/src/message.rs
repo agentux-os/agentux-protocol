@@ -102,6 +102,7 @@ pub fn validate(message: &Value) -> Result<(), String> {
                 serde_json::from_value(params.get("node").cloned().unwrap_or(Value::Null))
                     .map_err(|error| format!("invalid node status payload: {error}"))?;
             node.validate(text("nodeId"))?;
+            validate_capacity(&node.capacity)?;
         }
         "node.alert" => {
             let alert: NodeAlertEvent =
@@ -122,9 +123,10 @@ pub fn validate(message: &Value) -> Result<(), String> {
             if !matches!(text("status"), "ready" | "draining" | "error") {
                 return Err("node.heartbeat status must be ready, draining, or error".into());
             }
-            if !params.get("capacity").is_some_and(Value::is_object) {
+            let Some(capacity) = params.get("capacity").filter(|c| c.is_object()) else {
                 return Err("node.heartbeat capacity must be an object".into());
-            }
+            };
+            validate_capacity(capacity)?;
         }
         _ => {}
     }
@@ -154,6 +156,21 @@ pub fn validate(message: &Value) -> Result<(), String> {
                 return Err(format!(
                     "node.hello: the node does not support {PROTOCOL_VERSION}"
                 ));
+            }
+            if let Some(node_kind) = params.get("nodeKind")
+                && !matches!(
+                    node_kind.as_str(),
+                    Some("workstation" | "autonomous_container")
+                )
+            {
+                return Err(
+                    "node.hello nodeKind must be workstation or autonomous_container".into(),
+                );
+            }
+            if let Some(auto_approve) = params.get("autoApprovePermissions")
+                && !auto_approve.is_boolean()
+            {
+                return Err("node.hello autoApprovePermissions must be a boolean".into());
             }
             if let Some(applied) = params.get("appliedCatalog") {
                 let applied: crate::catalog::Applied = serde_json::from_value(applied.clone())
@@ -308,6 +325,15 @@ pub fn validate(message: &Value) -> Result<(), String> {
 /// Validate a message with the capabilities accepted for this connection.
 /// Optional artifact lifecycle messages must pass this check at dispatch;
 /// `validate` alone only checks their wire shape.
+fn validate_capacity(capacity: &Value) -> Result<(), String> {
+    if let Some(max) = capacity.get("maxActiveRuns")
+        && max.as_u64().is_none_or(|n| n < 1)
+    {
+        return Err("capacity.maxActiveRuns must be an integer >= 1".into());
+    }
+    Ok(())
+}
+
 pub fn validate_with_capabilities(message: &Value, accepted: &[&str]) -> Result<(), String> {
     validate(message)?;
     let method = message.get("method").and_then(Value::as_str).unwrap_or("");
@@ -919,5 +945,81 @@ mod tests {
             json!({"commandId":"resume-2","lastAcknowledgedSequence":-1}),
         );
         assert!(validate(&invalid).is_err());
+    }
+
+    #[test]
+    fn validates_node_kind_auto_approve_and_max_active_runs() {
+        let hello_ok = message(
+            "node.hello",
+            json!({
+                "capabilities": ["run.start"],
+                "agentuxVersion": "0.5.6",
+                "supportedProtocolVersions": ["v1"],
+                "nodeKind": "autonomous_container",
+                "autoApprovePermissions": false,
+            }),
+        );
+        validate(&hello_ok).unwrap();
+
+        let hello_ws = message(
+            "node.hello",
+            json!({
+                "capabilities": ["run.start"],
+                "agentuxVersion": "0.5.6",
+                "supportedProtocolVersions": ["v1"],
+                "nodeKind": "workstation",
+            }),
+        );
+        validate(&hello_ws).unwrap();
+
+        let bad_kind = message(
+            "node.hello",
+            json!({
+                "capabilities": ["run.start"],
+                "agentuxVersion": "0.5.6",
+                "supportedProtocolVersions": ["v1"],
+                "nodeKind": "phone",
+            }),
+        );
+        assert!(validate(&bad_kind).is_err());
+
+        let bad_auto = message(
+            "node.hello",
+            json!({
+                "capabilities": ["run.start"],
+                "agentuxVersion": "0.5.6",
+                "supportedProtocolVersions": ["v1"],
+                "autoApprovePermissions": "yes",
+            }),
+        );
+        assert!(validate(&bad_auto).is_err());
+
+        let hb_ok = message(
+            "node.heartbeat",
+            json!({
+                "status": "ready",
+                "capacity": {"activeRuns": 1, "waitingForHuman": 0, "maxActiveRuns": 2}
+            }),
+        );
+        validate(&hb_ok).unwrap();
+
+        let hb_bad = message(
+            "node.heartbeat",
+            json!({
+                "status": "ready",
+                "capacity": {"activeRuns": 0, "maxActiveRuns": 0}
+            }),
+        );
+        assert!(validate(&hb_bad).is_err());
+
+        let sc_bad = message(
+            "node.status_changed",
+            json!({
+                "eventId": "e1",
+                "sequence": 1,
+                "node": {"nodeId": "node-1", "status": "ready", "capacity": {"maxActiveRuns": -1}}
+            }),
+        );
+        assert!(validate(&sc_bad).is_err());
     }
 }
