@@ -32,6 +32,7 @@ pub const COMMANDS: &[&str] = &[
     "artifact.get",
     "catalog.apply",
     "node.keys",
+    "intake.draft",
 ];
 
 /// Node → Command events: notifications with an `eventId` and a per-node
@@ -130,6 +131,7 @@ pub fn required_params(method: &str) -> Option<&'static [&'static str]> {
             "requestedCapabilities",
         ],
         "node.keys" => &["commandId", "caCertificates", "commandKeys"],
+        "intake.draft" => &["commandId", "goal", "missions"],
         "run.cancel" | "run.pause" | "run.resume" | "run.snapshot" => &["commandId", "runId"],
         "request.resolve" => &["commandId", "runId", "requestId", "resolution"],
         "bus.post" => &["commandId", "runId", "message"],
@@ -163,6 +165,7 @@ mod tests {
         assert_eq!(kind("artifact.get"), Some(Kind::Command));
         assert_eq!(kind("catalog.apply"), Some(Kind::Command));
         assert_eq!(kind("node.keys"), Some(Kind::Command));
+        assert_eq!(kind(crate::intake::METHOD), Some(Kind::Command));
         assert_eq!(kind(crate::certificate::RENEW), Some(Kind::Node));
     }
 }

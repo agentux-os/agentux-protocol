@@ -41,7 +41,11 @@
         "activity": {"$ref": "execution-activity.schema.json#/$defs/activity"},
         "node": {"$ref": "#/$defs/nodeState"},
         "alert": {"$ref": "#/$defs/nodeAlertEvent"},
-        "certificateRequest": {"$ref": "#/$defs/certificateRequest"}
+        "certificateRequest": {"$ref": "#/$defs/certificateRequest"},
+        "goal": {"type": "string", "minLength": 1, "maxLength": 4000},
+        "missions": {"type": "array", "minItems": 1, "maxItems": 100, "items": {"$ref": "#/$defs/intakeMission"}},
+        "repositories": {"type": "array", "maxItems": 100, "items": {"type": "string", "minLength": 1}},
+        "nodes": {"type": "array", "maxItems": 200, "items": {"type": "string", "minLength": 1}}
       },
       "additionalProperties": true
     },
@@ -131,6 +135,48 @@
         "certificate": {"type": "string", "minLength": 1, "pattern": "^[A-Za-z0-9_-]+$"},
         "certificateNotAfter": {"type": "string", "format": "date-time"}
       },
+      "additionalProperties": false
+    },
+    "intakeMission": {
+      "description": "A startable mission from the organization's published definition (agentux ADR 0028, option 1).",
+      "type": "object",
+      "required": ["id", "name"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "name": {"type": "string", "minLength": 1},
+        "area": {"type": "string"},
+        "successCriteria": {"type": "array", "items": {"type": "string"}},
+        "requiredHarnesses": {"type": "array", "items": {"type": "string"}}
+      },
+      "additionalProperties": false
+    },
+    "intakeDraftProposal": {
+      "description": "Suggested guided intake form fields returned by a designated node's agent.",
+      "type": "object",
+      "required": ["missionId", "prompt"],
+      "properties": {
+        "missionId": {"type": "string", "minLength": 1},
+        "prompt": {"type": "string", "minLength": 1},
+        "repository": {"type": "string"},
+        "title": {"type": "string"},
+        "nodeId": {"type": "string"}
+      },
+      "additionalProperties": false
+    },
+    "intakeDraftResult": {
+      "description": "intake.draft result (agentux ADR 0028, option 1).",
+      "type": "object",
+      "required": ["status"],
+      "properties": {
+        "status": {"enum": ["drafted", "no_mission_fits"]},
+        "draft": {"$ref": "#/$defs/intakeDraftProposal"},
+        "reason": {"type": "string", "minLength": 1},
+        "harness": {"type": "string"}
+      },
+      "allOf": [
+        {"if": {"properties": {"status": {"const": "drafted"}}, "required": ["status"]}, "then": {"required": ["draft"]}},
+        {"if": {"properties": {"status": {"const": "no_mission_fits"}}, "required": ["status"]}, "then": {"required": ["reason"], "not": {"required": ["draft"]}}}
+      ],
       "additionalProperties": false
     },
     "trustMaterial": {
@@ -225,6 +271,7 @@
     {"allOf": [{"$ref": "#/$defs/request"}, {"properties": {"method": {"const": "node.events.ack"}, "params": {"required": ["commandId", "throughSequence"], "allOf": [{"if": {"properties": {"acknowledgementType": {"const": "snapshot_checkpoint"}}, "required": ["acknowledgementType"]}, "then": {"required": ["checkpointId"]}}, {"if": {"required": ["checkpointId"]}, "then": {"properties": {"acknowledgementType": {"const": "snapshot_checkpoint"}}}}]}}}]},
     {"allOf": [{"$ref": "#/$defs/request"}, {"properties": {"method": {"const": "node.snapshot"}, "params": {"required": ["commandId", "checkpointId", "requestedAfterSequence", "pageSize"]}}}]},
     {"allOf": [{"$ref": "#/$defs/request"}, {"properties": {"method": {"const": "node.keys"}, "params": {"required": ["commandId", "caCertificates", "commandKeys"], "allOf": [{"$ref": "#/$defs/trustMaterial"}]}}}]},
+    {"allOf": [{"$ref": "#/$defs/request"}, {"properties": {"method": {"const": "intake.draft"}, "params": {"required": ["commandId", "goal", "missions"]}}}]},
     {"allOf": [{"$ref": "#/$defs/request"}, {"properties": {"method": {"const": "catalog.apply"}, "params": {"required": ["commandId", "applyRevision", "catalogVersion", "sha256", "content"], "allOf": [{"$ref": "organization-catalog.schema.json#/$defs/applyParams"}]}}}]},
     {"allOf": [{"$ref": "#/$defs/request"}, {"properties": {"method": {"const": "artifact.get"}, "params": {"required": ["commandId", "artifactId", "sha256", "offset", "maxBytes"], "allOf": [{"$ref": "artifact-lifecycle.schema.json#/$defs/getParams"}]}}}]},
     {"allOf": [{"$ref": "#/$defs/notification"}, {"properties": {"method": {"const": "node.status_changed"}, "params": {"required": ["eventId", "sequence", "node"], "properties": {"node": {"$ref": "#/$defs/nodeState"}}}}}]},
