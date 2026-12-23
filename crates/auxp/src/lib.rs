@@ -25,6 +25,7 @@ pub mod catalog;
 pub mod certificate;
 pub mod codes;
 pub mod enrollment;
+pub mod intake;
 pub mod methods;
 pub mod node;
 pub mod policy;

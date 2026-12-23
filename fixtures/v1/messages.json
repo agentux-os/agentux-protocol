@@ -1,5 +1,6 @@
 {
   "valid": [
+    {"jsonrpc": "2.0", "id": "intake-draft-1", "method": "intake.draft", "params": {"protocolVersion": "v1", "organizationId": "org-demo", "nodeId": "node-01", "messageId": "msg-intake-1", "occurredAt": "2026-12-23T12:00:00Z", "commandId": "cmd-intake-1", "goal": "Customers cannot sign in since yesterday", "missions": [{"id": "fix-bug", "name": "Fix a reported bug", "area": "Engineering", "successCriteria": ["tests_green"], "requiredHarnesses": ["codex"]}], "repositories": ["https://git.example.org/acme/app.git"], "nodes": ["node-01"]}},
     {"jsonrpc": "2.0", "id": "catalog-apply-1", "method": "catalog.apply", "params": {"protocolVersion": "v1", "organizationId": "org-demo", "nodeId": "node-01", "messageId": "msg-catalog-1", "occurredAt": "2026-12-08T12:00:00Z", "commandId": "cmd-catalog-1", "applyRevision": 7, "catalogVersion": 4, "sha256": "b9c11499cabd91c580f46aaff31e779d6660b7e39d2d63e35da20ac9a8e00900", "content": "{\"schemaVersion\":\"v1\",\"organizationId\":\"org-demo\",\"catalogVersion\":4,\"tools\":{\"mcp\":[{\"name\":\"github\",\"command\":\"github-mcp-server\",\"args\":[\"stdio\"],\"env\":{\"GITHUB_PERSONAL_ACCESS_TOKEN\":{\"secret\":\"GITHUB_TOKEN\"},\"GITHUB_TOOLSETS\":\"repos,issues\"}}],\"skills\":[{\"name\":\"review\",\"git\":\"https://example.com/skills.git\",\"rev\":\"0123456789abcdef0123456789abcdef01234567\",\"subdir\":\"review\",\"digest\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}],\"instructions\":[{\"name\":\"house-style\",\"text\":\"Write commit messages in the imperative, in English.\"}]},\"nodePolicy\":{\"commands\":{\"run.start\":\"confirm\",\"limits.clear\":\"deny\"}},\"permissions\":{\"default\":\"ask\",\"read\":\"allow\",\"roles\":{\"reviewer\":{\"edit\":\"deny\"}}}}"}},
     {"jsonrpc": "2.0", "id": "renew-1", "method": "node.certificate.renew", "params": {"protocolVersion": "v1", "organizationId": "org-demo", "nodeId": "node-01", "messageId": "msg-renew-1", "occurredAt": "2026-12-14T12:00:00Z", "certificateRequest": "MIGRMEUCAQAwEjEQMA4GA1UEAwwHaWdub3JlZDAqMAUGAytlcAMhABMFNifpqH-yw498hKdVqsqNVBvTDOLPzqOFdDkLBWdfoAAwBQYDK2VwA0EA2gJKS0HusIDMhn2ri47ZkBI_cF-GfNz859N2xlpRxDVKsVvabmsTFznBwtuxpUYPtda2mh9zr3a1ZHzvm04PBg"}},
     {"jsonrpc": "2.0", "id": "hello-catalog", "method": "node.hello", "params": {"protocolVersion": "v1", "organizationId": "org-demo", "nodeId": "node-01", "messageId": "msg-hello-catalog", "occurredAt": "2026-12-08T12:00:00Z", "capabilities": ["organization.catalog.v1"], "agentuxVersion": "0.5.0", "supportedProtocolVersions": ["v1"], "appliedCatalog": {"organizationId": "org-demo", "applyRevision": 7, "catalogVersion": 4, "sha256": "b9c11499cabd91c580f46aaff31e779d6660b7e39d2d63e35da20ac9a8e00900"}}},
@@ -1220,6 +1221,21 @@
       },
       "jsonrpc": "2.0",
       "expectedError": "blank alert producer"
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": "intake-draft-no-missions",
+      "method": "intake.draft",
+      "params": {
+        "protocolVersion": "v1",
+        "organizationId": "org-demo",
+        "nodeId": "node-01",
+        "messageId": "msg-intake-bad-1",
+        "occurredAt": "2026-12-23T12:00:00Z",
+        "commandId": "cmd-intake-bad-1",
+        "goal": "Fix login bug"
+      },
+      "expectedError": "missing missions"
     }
   ]
 }

@@ -305,6 +305,12 @@ pub fn validate(message: &Value) -> Result<(), String> {
         "harness.status" if params.get("harnesses").is_none_or(Value::is_null) => {
             return Err("harness.status requires harnesses".into());
         }
+        "intake.draft" => {
+            let parsed: crate::intake::DraftParams =
+                serde_json::from_value(Value::Object(params.clone()))
+                    .map_err(|e| format!("intake.draft: {e}"))?;
+            crate::intake::validate_params(&parsed)?;
+        }
         "harness.limits_changed" if params.get("limits").is_none_or(Value::is_null) => {
             return Err("harness.limits_changed requires limits".into());
         }
@@ -368,6 +374,12 @@ pub fn validate_with_capabilities(message: &Value, accepted: &[&str]) -> Result<
         return Err(format!(
             "catalog.apply requires negotiated capability {}",
             crate::catalog::CAPABILITY
+        ));
+    }
+    if method == crate::intake::METHOD && !accepted.contains(&crate::intake::CAPABILITY) {
+        return Err(format!(
+            "{method} requires negotiated capability {}",
+            crate::intake::CAPABILITY
         ));
     }
     if method == "artifact.get" || removes_artifact {
@@ -580,6 +592,29 @@ mod tests {
         assert!(validate(&request(json!({"applyRevision": 0}))).is_err());
         assert!(validate(&request(json!({"sha256": "A".repeat(64)}))).is_err());
         assert!(validate(&request(json!({"content": "x".repeat(262_145)}))).is_err());
+    }
+
+    #[test]
+    fn intake_draft_is_bounded_and_needs_its_capability() {
+        let request = |extra: Value| {
+            let mut params = json!({
+                "commandId": "c1",
+                "goal": "Fix login bug",
+                "missions": [{"id": "fix-bug", "name": "Fix a reported bug"}],
+            });
+            params
+                .as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            message(crate::intake::METHOD, params)
+        };
+        assert!(validate(&request(json!({}))).is_ok());
+        assert!(validate_with_capabilities(&request(json!({})), &[]).is_err());
+        assert!(
+            validate_with_capabilities(&request(json!({})), &[crate::intake::CAPABILITY]).is_ok()
+        );
+        assert!(validate(&request(json!({"goal": "  "}))).is_err());
+        assert!(validate(&request(json!({"missions": []}))).is_err());
     }
 
     fn status_event(node_id: &str, status: &str) -> Value {

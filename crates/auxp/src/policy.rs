@@ -39,6 +39,9 @@ pub const DEFAULTS: &[(&str, Decision)] = &[
     // Accepted only signed by a key the node already trusts, so key
     // rotation needs no one at the node (ADR 0022).
     ("node.keys", Decision::Allow),
+    // Read-only proposal drafting with no tools or repository access (agentux
+    // ADR 0028, option 1); node policy may set this to confirm or deny.
+    ("intake.draft", Decision::Allow),
 ];
 
 /// The default decision for `method`.
